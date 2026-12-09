@@ -198,8 +198,8 @@ function cardsView(d, a, prev) {
   const enter = !prev || !prev.opened || prev.env !== a.env || prev.shown !== a.shown;
   return `${head}${n > 1 ? list : ''}
     ${winnerCard(w, { flipped: a.revealing, disabled: a.revealing, deck: remaining, enter: enter && !a.revealing })}
-    <div class="countdown ${a.revealing ? '' : 'done'}" id="cd"><b id="cd-n">${REVEAL_MS / 1000}</b></div>
-    <p class="am-hint ${a.revealing ? 'live' : ''}" id="am-hint">${a.revealing ? '請唸出得獎者名字' : n > 1 ? `點一下翻開第 ${a.shown + 1} 張，共 ${n} 張` : '點一下翻開得獎卡'}</p>`;
+    <div class="countdown ${a.revealing ? '' : 'done'}" id="cd" ${REVEAL_MS ? '' : 'style="display:none"'}><b id="cd-n">${REVEAL_MS / 1000}</b></div>
+    <p class="am-hint ${a.revealing ? 'live' : ''}" id="am-hint">${a.revealing ? (REVEAL_MS ? '請唸出得獎者名字' : '已顯示在大螢幕，請唸出得獎者名字') : n > 1 ? `點一下翻開第 ${a.shown + 1} 張，共 ${n} 張` : '點一下翻開得獎卡'}</p>`;
 }
 
 function winnerCard(w, { flipped = false, disabled = false, deck = 0, enter = false } = {}) {
@@ -225,7 +225,7 @@ function startTicker(a) {
     const left = a.revealAt - Date.now();
     const n = $('cd-n'), cd = $('cd'), hint = $('am-hint');
     if (!n) return stopTicker();
-    if (left > 0) {
+    if (left > 0 && REVEAL_MS > 0) {
       n.textContent = Math.ceil(left / 1000);
       cd.style.setProperty('--p', Math.max(0, left / REVEAL_MS));
       return;
@@ -234,12 +234,12 @@ function startTicker(a) {
     if (finishing) return;
     finishing = true;
     cd.classList.add('done');
-    hint.textContent = '已顯示在大螢幕';
+    hint.textContent = REVEAL_MS ? '已顯示在大螢幕' : '已顯示在大螢幕，請唸出得獎者名字';
     hint.className = 'am-hint ok';
-    // 讓主持人看一下「已顯示」再換下一張
+    // 名字留在卡上一下，讓主持人唸完、台下鼓掌，再換下一張（沒有倒數時留久一點）
     setTimeout(() => {
       store.update('state', { 'award/shown': a.shown + 1, 'award/revealing': false }).catch((e) => toast(errorText(e), 4000));
-    }, 1300);
+    }, REVEAL_MS ? 1300 : 2500);
   };
   tick();
   ticker = setInterval(tick, 100);
@@ -369,7 +369,7 @@ document.addEventListener('click', async (e) => {
         if (a.revealing || b.classList.contains('flipped')) return;
         b.classList.add('flipped');
         b.disabled = true;
-        await wait(650); // 翻牌動畫結束後才開始倒數
+        if (REVEAL_MS) await wait(650); // 有倒數時，翻牌動畫結束後才開始倒數；沒有倒數就立刻顯示在大螢幕
         await store.update('state', { 'award/revealing': true, 'award/revealAt': Date.now() + REVEAL_MS });
         break;
       }

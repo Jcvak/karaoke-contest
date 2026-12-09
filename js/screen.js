@@ -77,7 +77,9 @@ function effectiveAward() {
   const k = `${a.env}|${a.shown}`;
   if (a.revealing && localReveal.key !== k) {
     clearTimeout(localReveal.timer);
-    localReveal = { key: k, done: false, timer: setTimeout(() => { localReveal.done = true; render(); }, REVEAL_MS) };
+    localReveal = REVEAL_MS > 0
+      ? { key: k, done: false, timer: setTimeout(() => { localReveal.done = true; render(); }, REVEAL_MS) }
+      : { key: k, done: true, timer: null }; // 不倒數：翻開當下就顯示
   }
   const boost = a.revealing && localReveal.key === k && localReveal.done ? 1 : 0;
   // justRevealed：名字剛出來、主持人手機還沒換到下一張卡

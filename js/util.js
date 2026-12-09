@@ -49,7 +49,8 @@ export function ranking(summary) {
 //  revealAt  倒數結束的時間（主持人手機的時鐘）
 //  summary   顯示得獎總覽
 export const AWARD_START = { env: 0, opened: false, shown: 0, revealing: false, revealAt: 0, summary: false };
-export const REVEAL_MS = 3000;
+// 翻開得獎卡後，名字過多久出現在大螢幕（毫秒）。0 = 翻開當下立刻顯示，主持人手機不顯示倒數
+export const REVEAL_MS = 0;
 
 export function awardList(ranked) {
   return CONFIG.awards.map((a) => ({ ...a, winners: a.ranks.map((n) => ranked[n - 1]).filter(Boolean) }));
