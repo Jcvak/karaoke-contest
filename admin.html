@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#201719">
+  <meta name="robots" content="noindex">
+  <title>K歌大賽控制台</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="page-admin">
+  <div id="banner"></div>
+  <div class="adm">
+    <header class="adm-head">
+      <h1>控制台</h1>
+      <div id="head-right"></div>
+    </header>
+    <div id="gate"><div class="loading">載入中…</div></div>
+    <div id="main" hidden>
+      <section id="now"></section>
+      <section id="awards"></section>
+      <section id="list"></section>
+      <section id="rank"></section>
+      <section id="tools"></section>
+    </div>
+  </div>
+  <div class="award-mode" id="award-mode" hidden></div>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

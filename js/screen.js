@@ -1,0 +1,233 @@
+import { CONFIG } from './config.js';
+import { createStore } from './store.js';
+import { preloadSound, unlockSound, setSoundScene, soundReady, onSoundState } from './sound.js';
+import { esc, sortedPerformers, summarize, ranking, awardList, audienceUrl, errorText, AWARD_START, REVEAL_MS } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const view = $('view');
+const overlay = $('overlay');
+const spot = $('spot');
+const A = CONFIG.awards;
+const AUD = audienceUrl();
+
+startSnow();
+
+// 音效：瀏覽器要有人點過畫面才能出聲。頒獎時如果還沒開，右下角提示
+const soundHint = $('sound-hint');
+const syncHint = () => { soundHint.hidden = !(state.phase === 'awards' && !soundReady()); };
+onSoundState(syncHint);
+addEventListener('pointerdown', () => unlockSound(), { capture: true });
+addEventListener('keydown', () => unlockSound(), { capture: true });
+
+// 全螢幕
+const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+$('fs').onclick = toggleFs;
+document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') toggleFs(); });
+document.addEventListener('fullscreenchange', () => { $('fs').hidden = !!document.fullscreenElement; });
+
+let store;
+try { store = await createStore(); } catch (e) { overlay.innerHTML = `<div class="box"><h2>載入失敗</h2><p>${esc(errorText(e))}</p></div>`; throw e; }
+
+let state = { phase: 'idle' }, performers = {}, votes = {};
+let subscribed = false, viewKey = '';
+
+store.onAuth((u) => {
+  if (u?.isAdmin) {
+    overlay.hidden = true;
+    if (!subscribed) {
+      subscribed = true;
+      preloadSound();
+      store.on('state', (s) => { state = s || { phase: 'idle' }; render(); });
+      store.on('performers', (p) => { performers = p || {}; render(); });
+      // 票數只在頒獎時用來算名次（重新整理頁面時票數可能比狀態晚到，要補畫一次）
+      store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') { viewKey = ''; render(); } });
+    }
+    return;
+  }
+  overlay.hidden = false;
+  overlay.innerHTML = `<div class="box">
+    <h2>投影畫面</h2>
+    <p class="muted">${u ? `${esc(u.email || u.name)} 不是管理者帳號。` : '請用管理者的 Google 帳號登入。'}</p>
+    <button class="btn btn-primary btn-lg" id="auth-btn">${u ? '登出換帳號' : '使用 Google 登入'}</button>
+  </div>`;
+  $('auth-btn').onclick = () => (u ? store.signOut() : store.signInGoogle()).catch((e) => { const m = overlay.querySelector('.muted'); if (m) m.textContent = errorText(e); });
+});
+
+function qr(text) {
+  if (!window.qrcode) return '';
+  const q = window.qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 8, margin: 1, scalable: true });
+}
+
+const list = () => sortedPerformers(performers);
+
+// 聚光燈：換畫面時重新「開燈」
+function light(mode) {
+  document.body.classList.toggle('lit', mode === 'on');
+  document.body.classList.toggle('dim', mode === 'dim');
+  if (mode === 'on') { spot.classList.remove('on'); void spot.offsetWidth; spot.classList.add('on'); }
+}
+
+// 主持人翻牌後，大螢幕自己也倒數（不必等手機回報，兩邊同時揭曉）
+let localReveal = { key: '', done: false, timer: null };
+function effectiveAward() {
+  const a = { ...AWARD_START, ...(state.award || {}) };
+  const k = `${a.env}|${a.shown}`;
+  if (a.revealing && localReveal.key !== k) {
+    clearTimeout(localReveal.timer);
+    localReveal = { key: k, done: false, timer: setTimeout(() => { localReveal.done = true; render(); }, REVEAL_MS) };
+  }
+  const boost = a.revealing && localReveal.key === k && localReveal.done ? 1 : 0;
+  // justRevealed：名字剛出來、主持人手機還沒換到下一張卡
+  return { ...a, shown: a.shown + boost, revealing: a.revealing && !boost, justRevealed: !!boost };
+}
+
+function render() {
+  const ph = state.phase || 'idle';
+  const p = performers[state.current];
+  const onStage = ['ready', 'voting', 'closed'].includes(ph) && p;
+  // 上台還沒開始評分時開場燈，開始後關燈只留聚光燈
+  document.body.classList.toggle('house', !!onStage && ph === 'ready');
+
+  let key, a, env = -1;
+  if (ph === 'awards') {
+    a = effectiveAward();
+    // 信封還沒拆時，大螢幕繼續顯示上一個獎項的結果
+    if (a.summary) key = ['aw-sum'];
+    else if (a.opened) env = a.env;
+    else if (a.env > 0) env = a.env - 1;
+    else key = ['aw-title'];
+    if (env >= 0) key = ['aw', env];
+  } else if (onStage) key = ['stage', state.current, p.name, p.song];
+  else key = ['idle'];
+
+  // 頒獎音樂。等待揭曉時加上心跳聲：
+  //  拆開信封、或下一張卡準備好要翻時開始；名字一出來就停，直到主持人手機換到下一張卡
+  const data = ph === 'awards' ? awardList(ranking(summarize(list(), votes))) : null;
+  let waiting = false;
+  if (ph === 'awards' && a.opened && !a.summary) {
+    const total = data[a.env]?.winners.length || 0;
+    waiting = a.shown < total && !a.justRevealed;
+  }
+  setSoundScene(ph !== 'awards' ? 'off' : waiting ? 'heart' : 'music');
+  syncHint();
+
+  key = JSON.stringify(key);
+  const fresh = key !== viewKey;
+  viewKey = key;
+  if (ph === 'awards') {
+    if (env >= 0) {
+      const shown = a.opened ? a.shown : data[env].winners.length;
+      if (fresh) buildAward(data[env]);
+      updateSlots(data[env], shown, waiting, !fresh);
+    } else if (fresh) {
+      if (a.summary) renderSummary(data);
+      else renderAwardTitle();
+    }
+  } else if (fresh) {
+    if (onStage) renderPerformer(p);
+    else renderIdle();
+  }
+}
+
+function renderIdle() {
+  light('dim');
+  view.innerHTML = `<div class="sc-idle">
+    <div class="qr-box">${qr(AUD)}</div>
+    <div class="qr-cap">掃描 QR Code 加入評分</div>
+    <div class="qr-url">${esc(AUD)}</div>
+  </div>`;
+}
+
+function renderPerformer(p) {
+  light('on');
+  view.innerHTML = `<div>
+    <h1 class="sc-name">${esc(p.name)}</h1>
+    ${p.song ? `<div class="sc-song">《${esc(p.song)}》</div>` : ''}
+  </div>`;
+}
+
+function renderAwardTitle() {
+  light('on');
+  view.innerHTML = `<div class="sc-awards"><div class="aw-title">頒獎典禮</div></div>`;
+}
+
+function renderSummary(data) {
+  light('on');
+  const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => ({ d, w })));
+  view.innerHTML = `<div class="sc-awards"><div class="aw-title" style="font-size:clamp(36px,4.4vw,90px)">恭喜所有得獎者</div>
+    <div class="aw-summary">${rows.map(({ d, w }, i) => `<div class="row" style="animation-delay:${0.3 + i * 0.18}s">
+      <span class="lv">${esc(d.title)}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`;
+}
+
+// 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者
+function buildAward(d) {
+  light('on');
+  const single = d.winners.length === 1;
+  view.innerHTML = `<div class="sc-awards">
+    <div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div>
+    ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''}"></div>` : '<div class="aw-empty">從缺</div>'}
+  </div>`;
+}
+
+function updateSlots(d, shown, revealing, animate) {
+  const box = view.querySelector('.sc-awards');
+  const names = view.querySelector('.aw-names');
+  if (!box || !names) return;
+  // 倒數中：獎項名稱隨心跳微微發光
+  box.classList.toggle('suspense', revealing);
+  const have = names.children.length;
+  const want = Math.min(shown, d.winners.length);
+  if (have === want) return;
+  if (have > want) { names.innerHTML = ''; return updateSlots(d, shown, revealing, false); }
+
+  // FLIP：記下原本位置 → 加入名字 → 從原位置平滑移到新位置
+  const movers = [...box.children].filter((el) => el !== names).concat([...names.children]);
+  const before = new Map(movers.map((el) => [el, el.getBoundingClientRect()]));
+  for (let i = have; i < want; i++) {
+    const w = d.winners[i];
+    const el = document.createElement('div');
+    el.className = 'aw-name' + (animate ? ' reveal' : '');
+    el.innerHTML = `<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
+    names.appendChild(el);
+  }
+  if (!animate) return;
+  light('on');
+  for (const el of movers) {
+    const a = before.get(el), b = el.getBoundingClientRect();
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (!dx && !dy) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    void el.offsetWidth;
+    el.style.transition = 'transform 1s cubic-bezier(0.3, 0, 0.2, 1)';
+    el.style.transform = '';
+  }
+}
+
+// ---------------- 特效 ----------------
+function startSnow() {
+  const cv = $('snow'), ctx = cv.getContext('2d');
+  let W, H, flakes;
+  const resize = () => {
+    W = cv.width = innerWidth; H = cv.height = innerHeight;
+    flakes = Array.from({ length: Math.round(W / 16) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 2 + 0.5, s: Math.random() * 0.5 + 0.2, d: Math.random() * Math.PI * 2 }));
+  };
+  resize(); addEventListener('resize', resize);
+  const tick = () => {
+    ctx.clearRect(0, 0, W, H);
+    const lit = document.body.classList.contains('lit');
+    for (const f of flakes) {
+      f.y += f.s; f.d += 0.01; f.x += Math.sin(f.d) * 0.3;
+      if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; }
+      // 落在聚光燈裡的雪花比較亮
+      const inBeam = lit && Math.abs(f.x - W / 2) < (f.y + H * 0.14) * 0.36;
+      ctx.fillStyle = inBeam ? 'rgba(239,228,210,0.7)' : 'rgba(183,196,202,0.22)';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}

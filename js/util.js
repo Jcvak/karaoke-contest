@@ -1,0 +1,133 @@
+import { CONFIG } from './config.js';
+
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function sortedPerformers(obj) {
+  return Object.entries(obj || {})
+    .map(([id, p]) => ({ id, ...p }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+export const PHASE_LABEL = { idle: '待機', ready: '上台準備', voting: '評分中', closed: '已截止', awards: '頒獎中' };
+
+// 單一張票的加權總分（0–100）
+export function voteScore(v) {
+  return CONFIG.criteria.reduce((s, c) => s + ((Number(v?.[c.key]) || 0) / c.max) * c.weight, 0);
+}
+
+export function summarize(performers, votes) {
+  return performers.map((p) => {
+    const list = Object.values(votes?.[p.id] || {});
+    const n = list.length;
+    const avg = n ? list.reduce((s, v) => s + voteScore(v), 0) / n : null;
+    const byCrit = {};
+    for (const c of CONFIG.criteria) byCrit[c.key] = n ? list.reduce((s, v) => s + (Number(v[c.key]) || 0), 0) / n : null;
+    return { ...p, n, avg, byCrit };
+  });
+}
+
+const r2 = (x) => Math.round(x * 100) / 100;
+
+// 排名：平均加權分高者勝；同分時比「歌唱表現」平均，再同分比評分人數
+export function ranking(summary) {
+  const r = summary
+    .filter((s) => s.n > 0)
+    .sort((a, b) => r2(b.avg) - r2(a.avg) || (b.byCrit.singing ?? 0) - (a.byCrit.singing ?? 0) || b.n - a.n);
+  r.forEach((s, i) => {
+    s.rank = i + 1;
+    s.tied = (i > 0 && r2(r[i - 1].avg) === r2(s.avg)) || (i < r.length - 1 && r2(r[i + 1].avg) === r2(s.avg));
+  });
+  return r;
+}
+
+// 頒獎進度（存在 state.award）
+//  env       目前是第幾個信封（CONFIG.awards 的索引）
+//  opened    這個信封拆開了沒
+//  shown     這個信封已在大螢幕揭曉幾位
+//  revealing 主持人翻開下一張卡、正在倒數
+//  revealAt  倒數結束的時間（主持人手機的時鐘）
+//  summary   顯示得獎總覽
+export const AWARD_START = { env: 0, opened: false, shown: 0, revealing: false, revealAt: 0, summary: false };
+export const REVEAL_MS = 3000;
+
+export function awardList(ranked) {
+  return CONFIG.awards.map((a) => ({ ...a, winners: a.ranks.map((n) => ranked[n - 1]).filter(Boolean) }));
+}
+
+export const fmt = (x, d = 2) => (x == null ? '—' : x.toFixed(d));
+
+export function audienceUrl() {
+  return new URL('./', location.href).toString();
+}
+
+export function toast(msg, ms = 2200) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// 按兩下確認：第一次按，按鈕本身變成「再按一次…」，幾秒內再按一次才執行。
+// 不用瀏覽器的 confirm 跳窗。畫面重畫時用 restoreArmed() 把狀態補回去。
+const ARM_MS = 4000, ARM_GUARD = 450;
+let arm = null; // { key, text, at, timer }
+const armKey = (b) => `${b.dataset.act}|${b.dataset.id ?? ''}|${b.dataset.i ?? ''}`;
+
+export function confirmTap(b, text, hint) {
+  const key = armKey(b);
+  if (arm && arm.key === key) {
+    if (Date.now() - arm.at < ARM_GUARD) return false; // 防止連點兩下誤觸
+    disarm();
+    return true;
+  }
+  disarm();
+  arm = { key, text, at: Date.now(), timer: setTimeout(disarm, ARM_MS) };
+  applyArm(b);
+  if (hint) toast(hint, ARM_MS);
+  return false;
+}
+
+function applyArm(b) {
+  if (!b.dataset.label) b.dataset.label = b.innerHTML;
+  b.innerHTML = esc(arm.text);
+  b.classList.add('armed');
+  b.style.setProperty('--arm-left', `${Math.max(0, ARM_MS - (Date.now() - arm.at))}ms`);
+}
+
+function disarm() {
+  if (!arm) return;
+  clearTimeout(arm.timer);
+  document.querySelectorAll('.armed').forEach((b) => {
+    b.classList.remove('armed');
+    if (b.dataset.label != null) { b.innerHTML = b.dataset.label; delete b.dataset.label; }
+  });
+  arm = null;
+}
+
+export function restoreArmed() {
+  if (!arm) return;
+  const b = [...document.querySelectorAll('[data-act]')].find((el) => armKey(el) === arm.key);
+  if (b && !b.classList.contains('armed')) applyArm(b);
+}
+
+// 點按鈕以外的地方就取消
+document.addEventListener('pointerdown', (e) => {
+  if (arm && !e.target.closest('.armed')) disarm();
+}, true);
+
+export function errorText(e) {
+  const m = String(e?.code || e?.message || e);
+  if (/PERMISSION_DENIED|permission/i.test(m)) return '沒有權限（可能評分已截止，或帳號不是管理者）';
+  if (/popup-closed|cancelled-popup/i.test(m)) return '登入視窗被關閉了';
+  if (/popup-blocked/i.test(m)) return '瀏覽器擋住了登入視窗，請允許彈出視窗後再試一次';
+  if (/unauthorized-domain/i.test(m)) return '這個網域還沒加到 Firebase 授權網域（見 README）';
+  if (/network/i.test(m)) return '網路連線有問題，請再試一次';
+  return m;
+}

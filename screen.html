@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>K歌大賽投影</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head>
+<body class="page-screen">
+  <div class="curtains"></div>
+  <div class="spot" id="spot"><div class="beam"></div><div class="pool"></div></div>
+  <div class="vignette"></div>
+  <div class="house-lights"></div>
+  <button class="sound-hint" id="sound-hint" hidden>點一下開啟頒獎音效</button>
+  <canvas id="snow"></canvas>
+  <main class="stage" id="view"></main>
+  <button class="btn btn-sm fs-btn" id="fs">⛶ 全螢幕（F）</button>
+  <div class="overlay" id="overlay"><div class="box"><div class="loading" style="padding:0">載入中…</div></div></div>
+  <script type="module" src="js/screen.js"></script>
+</body>
+</html>

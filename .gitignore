@@ -1,0 +1,10 @@
+# 本機開發用設定
+.claude/
+
+# 填了管理者 Email 的資料庫規則（只貼到 Firebase，不放上公開的 GitHub）
+database.rules.local.json
+
+# 系統雜檔
+.DS_Store
+Thumbs.db
+desktop.ini

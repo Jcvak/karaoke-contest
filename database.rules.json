@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "admin": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    },
+
+    "state": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    },
+
+    "performers": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    },
+
+    "votes": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$pid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid && root.child('state/phase').val() == 'voting' && root.child('state/current').val() == $pid",
+          ".validate": "newData.hasChildren(['interp', 'singing', 'ts']) && newData.child('interp').isNumber() && newData.child('interp').val() >= 1 && newData.child('interp').val() <= 100 && newData.child('singing').isNumber() && newData.child('singing').val() >= 1 && newData.child('singing').val() <= 100 && newData.child('ts').isNumber()"
+        }
+      }
+    }
+  }
+}
