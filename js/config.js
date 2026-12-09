@@ -5,19 +5,15 @@ export const CONFIG = {
   eventTitle: '115年學科所聖誕晚會',
   eventSubtitle: 'K歌大賽',
 
-  // Firebase 設定（見 README 第 1 步）。
-  // 保持 null = 「示範模式」：資料只存在這台電腦的瀏覽器，
-  // 同一個瀏覽器開多個分頁就能互相同步，用來試玩與排練。
-  firebase: null,
-  /*
+  // Firebase 設定（專案 karaoke-contest-63587）。這些值本來就會出現在網頁裡，公開沒關係，資料靠資料庫規則保護。
   firebase: {
-    apiKey: '貼上你的 apiKey',
-    authDomain: '你的專案.firebaseapp.com',
-    databaseURL: 'https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app',
-    projectId: '你的專案',
-    appId: '貼上你的 appId',
+    apiKey: 'AIzaSyDfPF_4xEkj5CbbxpbafThDQ5RJ0b1yumk',
+    authDomain: 'karaoke-contest-63587.firebaseapp.com',
+    databaseURL: 'https://karaoke-contest-63587-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'karaoke-contest-63587',
+    appId: '1:915225268467:web:ebc7f6e6c271dbbd8d6786',
   },
-  */
+  // 想改回示範模式（不連 Firebase、只在這台電腦試玩），把上面整段換成 firebase: null,
 
   // 觀眾登入方式：
   //  'google'    = 用 Google 帳號登入，每個帳號對每位表演者只能評一次（建議，比較難灌票）

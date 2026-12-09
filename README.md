@@ -4,9 +4,12 @@ GitHub Pages（放網頁）＋ Firebase Realtime Database（即時同步資料�
 
 | 頁面 | 網址 | 誰用 |
 |---|---|---|
-| 觀眾評分 | `https://你的帳號.github.io/repo名稱/` | 所有觀眾（大螢幕待機時會顯示 QR Code） |
+| 觀眾評分 | <https://jcvak.github.io/karaoke-contest/> | 所有觀眾（大螢幕待機時會顯示 QR Code） |
 | 控制台 | `.../admin.html` | 管理者手機 |
 | 投影畫面 | `.../screen.html` | 管理者電腦，接投影機 |
+
+目前已部署：網頁在 GitHub `Jcvak/karaoke-contest`，資料在 Firebase 專案 `karaoke-contest-63587`（資料庫在新加坡）。
+資料庫規則裡的管理者 Email 只填在 Firebase 後台，本機另存一份在 `database.rules.local.json`（不會上傳到 GitHub）。
 
 評分：兩個項目各 1～100 分，總分 = 歌曲詮釋 × 20% ＋ 歌唱表現 × 80%（滿分 100），每位表演者取所有評分者的平均。
 同分時先比「歌唱表現」平均，再比評分人數。
