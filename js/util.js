@@ -55,6 +55,32 @@ export function awardList(ranked) {
   return CONFIG.awards.map((a) => ({ ...a, winners: a.ranks.map((n) => ranked[n - 1]).filter(Boolean) }));
 }
 
+// 雙人組的名字寫成「甲、乙」
+export const isDuo = (name) => /[、，,&＆+／/]/.test(name || '');
+
+// 得獎者在大螢幕上的排法（每一列是 winners 的索引）。
+// 三位：都是單人就排一列；否則「跟另外兩位不一樣的那一組」放上面一列，其餘兩組放下面一列。
+//   一單人兩雙人 → 上：單人，下：兩組雙人
+//   兩單人一雙人 → 上：雙人，下：兩位單人
+//   三組都是雙人 → 上：第一組，下：另外兩組
+export function awardRows(winners) {
+  const idx = winners.map((_, i) => i);
+  if (winners.length !== 3) return idx.length ? [idx] : [];
+  const duo = idx.filter((i) => isDuo(winners[i].name));
+  const solo = idx.filter((i) => !isDuo(winners[i].name));
+  if (!duo.length) return [idx];
+  const top = duo.length === 1 ? duo[0] : duo.length === 2 ? solo[0] : 0;
+  return [[top], idx.filter((i) => i !== top)];
+}
+
+// 讓一行字不換行；太寬就把字縮小到剛好放得下
+export function fitLine(el, maxW) {
+  if (!el || !maxW) return;
+  el.style.fontSize = '';
+  const w = el.scrollWidth;
+  if (w > maxW) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * maxW / w) * 0.98}px`;
+}
+
 export const fmt = (x, d = 2) => (x == null ? '—' : x.toFixed(d));
 
 export function audienceUrl() {

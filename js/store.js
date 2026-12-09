@@ -4,8 +4,11 @@ import { CONFIG } from './config.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 
+// 網址後面加 ?demo 就用示範模式（資料只存在這台電腦），可以排練而不動到正式資料
+export const DEMO = !CONFIG.firebase || new URLSearchParams(location.search).has('demo');
+
 export async function createStore() {
-  return CONFIG.firebase ? createFirebaseStore() : createDemoStore();
+  return DEMO ? createDemoStore() : createFirebaseStore();
 }
 
 async function createFirebaseStore() {

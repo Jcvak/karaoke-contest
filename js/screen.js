@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { createStore } from './store.js';
 import { preloadSound, unlockSound, setSoundScene, soundReady, onSoundState } from './sound.js';
-import { esc, sortedPerformers, summarize, ranking, awardList, audienceUrl, errorText, AWARD_START, REVEAL_MS } from './util.js';
+import { esc, sortedPerformers, summarize, ranking, awardList, awardRows, audienceUrl, errorText, AWARD_START, REVEAL_MS } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -94,20 +94,20 @@ function render() {
   let key, a, env = -1;
   if (ph === 'awards') {
     a = effectiveAward();
-    // 信封還沒拆時，大螢幕繼續顯示上一個獎項的結果
+    // 第一個信封還沒拆時顯示「頒獎典禮」；之後主持人按「開始頒發下一個獎項」就直接換到那個獎項
     if (a.summary) key = ['aw-sum'];
-    else if (a.opened) env = a.env;
-    else if (a.env > 0) env = a.env - 1;
+    else if (a.opened || a.env > 0) env = a.env;
     else key = ['aw-title'];
     if (env >= 0) key = ['aw', env];
   } else if (onStage) key = ['stage', state.current, p.name, p.song];
   else key = ['idle'];
 
   // 頒獎音樂。等待揭曉時加上心跳聲：
-  //  拆開信封、或下一張卡準備好要翻時開始；名字一出來就停，直到主持人手機換到下一張卡
+  //  拆開第一個信封、按下「開始頒發下一個獎項」、或下一張卡準備好要翻時開始；
+  //  名字一出來就停，直到主持人手機換到下一張卡
   const data = ph === 'awards' ? awardList(ranking(summarize(list(), votes))) : null;
   let waiting = false;
-  if (ph === 'awards' && a.opened && !a.summary) {
+  if (ph === 'awards' && !a.summary && (a.opened || a.env > 0)) {
     const total = data[a.env]?.winners.length || 0;
     waiting = a.shown < total && !a.justRevealed;
   }
@@ -119,7 +119,7 @@ function render() {
   viewKey = key;
   if (ph === 'awards') {
     if (env >= 0) {
-      const shown = a.opened ? a.shown : data[env].winners.length;
+      const shown = a.opened ? a.shown : 0;
       if (fresh) buildAward(data[env]);
       updateSlots(data[env], shown, waiting, !fresh);
     } else if (fresh) {
@@ -163,13 +163,46 @@ function renderSummary(data) {
 }
 
 // 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者
+// 得獎者的位置一開始就排好（入圍獎三位的上一下二），揭曉時名字出現在自己的位置
+let awardOnScreen = null;
+const nameHtml = (w) => `<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
+const rowsHtml = (d, fill) => awardRows(d.winners).map((r) => `<div class="aw-row">${r
+  .map((i) => `<div class="aw-slot" data-i="${i}">${fill ? `<div class="aw-name">${nameHtml(d.winners[i])}</div>` : ''}</div>`)
+  .join('')}</div>`).join('');
+
 function buildAward(d) {
   light('on');
   const single = d.winners.length === 1;
+  awardOnScreen = d;
   view.innerHTML = `<div class="sc-awards">
     <div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div>
-    ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''}"></div>` : '<div class="aw-empty">從缺</div>'}
+    ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
   </div>`;
+  fitAwardNames();
+}
+
+// 名字一律不換行。先把這個獎項的所有名字排好量寬度，最寬的那一列放不下就整體縮小字，
+// 這樣揭曉過程中字的大小不會變來變去
+function fitAwardNames() {
+  const names = view.querySelector('.aw-names');
+  if (!names || !awardOnScreen) return;
+  names.style.setProperty('--nm-scale', 1);
+  const m = document.createElement('div');
+  m.className = 'aw-measure';
+  m.innerHTML = rowsHtml(awardOnScreen, true);
+  names.appendChild(m);
+  const widest = Math.max(...[...m.children].map((r) => r.scrollWidth));
+  m.remove();
+  const maxW = innerWidth * 0.9;
+  names.style.setProperty('--nm-scale', widest > maxW ? (maxW / widest).toFixed(3) : 1);
+}
+addEventListener('resize', fitAwardNames);
+document.fonts?.ready.then(fitAwardNames);
+
+function syncRows(names) {
+  names.querySelectorAll('.aw-slot').forEach((s) => s.classList.toggle('on', !!s.firstElementChild));
+  names.querySelectorAll('.aw-row').forEach((r) => r.classList.toggle('on', !!r.querySelector('.aw-slot.on')));
+  names.classList.toggle('on', !!names.querySelector('.aw-row.on'));
 }
 
 function updateSlots(d, shown, revealing, animate) {
@@ -178,21 +211,25 @@ function updateSlots(d, shown, revealing, animate) {
   if (!box || !names) return;
   // 倒數中：獎項名稱隨心跳微微發光
   box.classList.toggle('suspense', revealing);
-  const have = names.children.length;
+  const have = names.querySelectorAll('.aw-name').length;
   const want = Math.min(shown, d.winners.length);
   if (have === want) return;
-  if (have > want) { names.innerHTML = ''; return updateSlots(d, shown, revealing, false); }
+  if (have > want) {
+    names.querySelectorAll('.aw-slot').forEach((s) => { s.innerHTML = ''; });
+    syncRows(names);
+    return updateSlots(d, shown, revealing, false);
+  }
 
   // FLIP：記下原本位置 → 加入名字 → 從原位置平滑移到新位置
-  const movers = [...box.children].filter((el) => el !== names).concat([...names.children]);
+  const movers = [...box.children].filter((el) => el !== names).concat([...names.querySelectorAll('.aw-name')]);
   const before = new Map(movers.map((el) => [el, el.getBoundingClientRect()]));
   for (let i = have; i < want; i++) {
-    const w = d.winners[i];
     const el = document.createElement('div');
     el.className = 'aw-name' + (animate ? ' reveal' : '');
-    el.innerHTML = `<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
-    names.appendChild(el);
+    el.innerHTML = nameHtml(d.winners[i]);
+    names.querySelector(`.aw-slot[data-i="${i}"]`)?.appendChild(el);
   }
+  syncRows(names);
   if (!animate) return;
   light('on');
   for (const el of movers) {

@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { createStore } from './store.js';
 import { SEAL_SVG } from './seal.js';
-import { esc, sortedPerformers, summarize, ranking, awardList, fmt, PHASE_LABEL, audienceUrl, toast, errorText, AWARD_START, REVEAL_MS, confirmTap, restoreArmed } from './util.js';
+import { esc, sortedPerformers, summarize, ranking, awardList, fmt, PHASE_LABEL, audienceUrl, toast, errorText, AWARD_START, REVEAL_MS, confirmTap, restoreArmed, fitLine } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const C = CONFIG.criteria;
@@ -150,10 +150,23 @@ function renderAwardMode() {
 
   box.innerHTML = `<div class="am-top"><span>頒獎模式</span><button class="btn btn-sm btn-ghost" data-act="aw-panel">回控制台</button></div>
     <div class="am-body">${body}</div>`;
+  fitCardNames();
 
   stopTicker();
   if (a.revealing && !a.summary) startTicker(a);
 }
+
+// 得獎卡上的名字不換行（雙人組「甲、乙」也排在同一行），太長就縮小字
+function fitCardNames() {
+  const box = $('award-mode');
+  box.querySelectorAll('.wcard-face').forEach((face) => {
+    const w = face.clientWidth - 44;
+    fitLine(face.querySelector('.nm'), w);
+    fitLine(face.querySelector('.sg'), w);
+  });
+}
+addEventListener('resize', fitCardNames);
+document.fonts?.ready.then(fitCardNames);
 
 function envelopeView(d) {
   return `<button class="envelope" data-act="env-open" aria-label="拆開${esc(d.title)}的信封">
@@ -168,7 +181,7 @@ function cardsView(d, a, prev) {
   const n = d.winners.length;
   const head = `<div class="am-title">${esc(d.title)}</div><div class="am-prize">${esc(d.prize)}</div>`;
   const isLast = a.env >= A.length - 1;
-  const nextBtn = `<div class="am-actions"><button class="btn btn-primary btn-lg" data-act="env-next">${isLast ? '顯示得獎總覽' : `下一個信封：${esc(A[a.env + 1].title)}`}</button></div>`;
+  const nextBtn = `<div class="am-actions"><button class="btn btn-primary btn-lg" data-act="env-next">${isLast ? '顯示得獎總覽' : `開始頒發${esc(A[a.env + 1].title)}`}</button></div>`;
   if (!n) return `${head}<p class="am-hint">這個獎項從缺</p>${nextBtn}`;
 
   const revealed = d.winners.slice(0, a.shown);
