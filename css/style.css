@@ -42,11 +42,11 @@ p { margin: 0; }
 .hint { color: var(--smoke); font-size: 0.85rem; }
 .loading { padding: 40vh 16px 0; text-align: center; color: var(--smoke); }
 :focus-visible { outline: 2px solid var(--frost); outline-offset: 2px; }
-/* 電腦或手機開了「減少動態效果」時，手機頁面的動畫縮到幾乎沒有。
-   投影畫面例外：燈光、名字浮現、信封揭曉都是表演的一部分，
-   投影電腦的系統設定不該讓整場的過渡動畫消失。 */
+/* 電腦或手機開了「減少動態效果」時，只有觀眾評分頁的動畫縮到幾乎沒有。
+   投影畫面與控制台（含主持人的頒獎信封、翻卡）例外：燈光、名字浮現、拆信封、翻卡都是表演的一部分，
+   不該因為那台電腦或手機的系統設定就整個消失。 */
 @media (prefers-reduced-motion: reduce) {
-  body:not(.page-screen) *, body:not(.page-screen) *::before, body:not(.page-screen) *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .page-audience *, .page-audience *::before, .page-audience *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* ---------- 按鈕 ---------- */
@@ -454,7 +454,6 @@ body.award-on { overflow: hidden; }
 }
 @keyframes armDrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes armPulse { to { background: #8f4c44; } }
-@media (prefers-reduced-motion: reduce) { .btn.armed { animation: none; } }
 #logout.armed { padding: 4px 12px; border-radius: 99px; text-decoration: none; }
 .seal-svg { width: 100%; height: 100%; display: block; }
 
