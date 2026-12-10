@@ -10,7 +10,7 @@
 - **Firebase 專案** `karaoke-contest-63587`，Realtime Database 在新加坡（asia-southeast1）。
   Google 登入已開啟（管理者用），授權網域已加 `jcvak.github.io`，Gemini 與 Analytics 沒開。
 - **觀眾登入改成學號＋姓名**（2026-12-10）：背後是 Firebase 匿名登入，資料在 `voters/$uid`、`sids/$學號`。
-  **要在 Firebase 後台啟用「匿名」登入，並重新發布 `database.rules.json`**，否則觀眾登入／評分會失敗。
+  匿名登入已啟用、新規則已發布（2026-12-10，用 Firebase CLI：`firebase deploy --only database` / `--only auth`，CLI 已登入管理者帳號）。
 - **資料庫規則**已發布到 Firebase 後台，管理者是建立專案的那個 Google 帳號。
 - **表演者名單**：已從原本的 Google 表單匯入 13 組（順序同表單）。**歌名是暫填的**，拿到真正歌單要換掉。
   好幾位唱不只一次（例如王浩宇在第 5、6、12 組），一定要有正確歌名才不會叫錯人上台。
@@ -18,7 +18,6 @@
 
 ## 待辦
 
-- [ ] Firebase 後台：Authentication 啟用「匿名」、重新發布資料庫規則（學號登入需要）。
 - [ ] 換上真正的歌名（控制台「編輯」，或直接改資料庫 `performers/*/song`）。
 - [ ] 活動前按「清除所有評分與評分者」，清掉排練留下的評分、評分者與頒獎進度。
 - [ ] 原 Google 表單寫的是 1～5 分，本系統是 1～100 分（使用者要求的），主持稿若有提到分數範圍要一起改。
@@ -33,7 +32,8 @@ python -m http.server 8123      # 或任何靜態伺服器
 
 - 本機打開 `http://localhost:8123/admin.html?demo`、`screen.html?demo`、`/?demo`：**網址加 `?demo` 就是示範模式**，資料只存在那台電腦的瀏覽器，不會動到正式資料庫。示範模式的「登入」會直接給假帳號。
 - 不加 `?demo` 就是連正式 Firebase（`js/config.js` 裡的設定本來就是公開的）。`localhost` 已在授權網域，可以用 Google 登入。
-- **`database.rules.local.json` 沒有放上 GitHub**（裡面有管理者 Email）。要改規則時：拿 `database.rules.json`，把所有 `ADMIN_EMAIL` 換成管理者 Gmail，貼到 Firebase 後台 → Realtime Database → 規則 → 發布。不要把填好 Email 的版本 commit 上來。
+- **`database.rules.local.json` 沒有放上 GitHub**（裡面有管理者 Email）。要改規則時：拿 `database.rules.json`，把所有 `ADMIN_EMAIL` 換成管理者 Gmail、`SCREEN_PASSWORD` 換成投影密碼（使用者自己知道，不要寫進 repo），貼到 Firebase 後台 → Realtime Database → 規則 → 發布；或用 Firebase CLI `firebase deploy --only database`。不要把填好的版本 commit 上來。
+  不知道 Email／密碼時，可以用 `firebase database:get /.settings/rules --instance karaoke-contest-63587-default-rtdb` 讀出現行規則取得。
 - 推上 GitHub 需要該裝置登入 Jcvak 帳號（第一次 `git push` 會跳 GitHub 登入）。
 
 ## 程式結構
@@ -66,6 +66,7 @@ python -m http.server 8123      # 或任何靜態伺服器
 - 頁面不能跳瀏覽器的 confirm / alert / prompt：要確認的動作一律做成同一顆按鈕按兩次（第一次變成「再按一次…」，4 秒內再按才執行）。
 
 **投影畫面**
+- 進入方式：輸入投影密碼（使用者要求不用管理者帳號）。密碼由規則比對：寫入 `screens/$uid` 成功才算通過，通過的 uid 可以讀 `votes` 算名次。管理者 Google 帳號已登入也直接進。示範模式任何密碼都能進。
 - 投影畫面永遠不顯示分數。
 - 上台準備時開燈；開始評分後關燈只留聚光燈。
 

@@ -8,7 +8,7 @@ GitHub Pages（放網頁）＋ Firebase Realtime Database（即時同步資料�
 |---|---|---|
 | 觀眾評分 | <https://jcvak.github.io/karaoke-contest/> | 所有觀眾（大螢幕待機時會顯示 QR Code） |
 | 控制台 | `.../admin.html` | 管理者手機 |
-| 投影畫面 | `.../screen.html` | 管理者電腦，接投影機 |
+| 投影畫面 | `.../screen.html` | 接投影機的電腦，輸入投影密碼進入 |
 
 目前已部署：網頁在 GitHub `Jcvak/karaoke-contest`，資料在 Firebase 專案 `karaoke-contest-63587`（資料庫在新加坡）。
 資料庫規則裡的管理者 Email 只填在 Firebase 後台，本機另存一份在 `database.rules.local.json`（不會上傳到 GitHub）。
@@ -52,7 +52,8 @@ firebase: {
 > 這些值放在公開的 GitHub 上是正常的，安全性靠下一步的資料庫規則把關。
 
 ### 3. 設定資料庫規則（重要）
-1. 打開 `database.rules.json`，把裡面**所有** `ADMIN_EMAIL` 換成管理者的 Gmail（例如 `abc@gmail.com`）。
+1. 打開 `database.rules.json`，把裡面**所有** `ADMIN_EMAIL` 換成管理者的 Gmail（例如 `abc@gmail.com`），`SCREEN_PASSWORD` 換成投影畫面的密碼。
+   （密碼只放在 Firebase 規則裡，不會出現在公開的網頁程式碼；填好的版本不要上傳到 GitHub。）
 2. Firebase → Realtime Database →「規則」分頁 → 整段貼上 →「發布」。
 
 規則保證了：
@@ -77,7 +78,7 @@ Firebase → Authentication →「設定」→「授權網域」→ 新增 `你�
 
 ## 活動前檢查清單
 - [ ] 手機打開 `admin.html` 用管理者帳號登入 → 編輯名單，可以一次貼上（一行一位：`名字 / 歌名`）。
-- [ ] 電腦打開 `screen.html` 用同一個管理者帳號登入 → 按「全螢幕」（或鍵盤 F）。
+- [ ] 電腦打開 `screen.html` 輸入投影密碼（或用管理者 Google 帳號已登入也會直接進）→ 按「全螢幕」（或鍵盤 F）。同一台電腦之後重開不用再輸入。
 - [ ] 找 2～3 個人用自己的手機掃 QR Code 試評分，確認控制台有收到。
 - [ ] 測完後在控制台最下面按「清除所有評分與評分者」（所有人要重新登入）。
 - [ ] 確認現場網路：所有人的手機都要能上網。

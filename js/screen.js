@@ -22,7 +22,7 @@ addEventListener('keydown', () => unlockSound(), { capture: true });
 // 全螢幕
 const toggleFs = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 $('fs').onclick = toggleFs;
-document.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') toggleFs(); });
+document.addEventListener('keydown', (e) => { if ((e.key === 'f' || e.key === 'F') && !e.target.closest?.('input')) toggleFs(); });
 document.addEventListener('fullscreenchange', () => { $('fs').hidden = !!document.fullscreenElement; });
 
 let store;
@@ -31,27 +31,56 @@ try { store = await createStore(); } catch (e) { overlay.innerHTML = `<div class
 let state = { phase: 'idle' }, performers = {}, votes = {};
 let subscribed = false, viewKey = '';
 
-store.onAuth((u) => {
-  if (u?.isAdmin) {
-    overlay.hidden = true;
-    if (!subscribed) {
-      subscribed = true;
-      preloadSound();
-      store.on('state', (s) => { state = s || { phase: 'idle' }; render(); });
-      store.on('performers', (p) => { performers = p || {}; render(); });
-      // 票數只在頒獎時用來算名次（重新整理頁面時票數可能比狀態晚到，要補畫一次）
-      store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') { viewKey = ''; render(); } });
-    }
-    return;
-  }
+// 進入投影畫面：管理者帳號直接進；其他人輸入投影密碼。
+// 密碼只寫在 Firebase 資料庫規則裡（不在公開的程式碼）：寫入 screens/$uid 時規則比對密碼，
+// 寫得進去就代表密碼正確，之後這台電腦就能讀評分來算名次。
+store.onAuth(async (u) => {
+  if (subscribed) return;
+  if (u?.isAdmin || (u && await store.get(`screens/${u.uid}`).catch(() => null))) return enter();
+  showGate();
+});
+
+function enter() {
+  overlay.hidden = true;
+  if (subscribed) return;
+  subscribed = true;
+  preloadSound();
+  store.on('state', (s) => { state = s || { phase: 'idle' }; render(); });
+  store.on('performers', (p) => { performers = p || {}; render(); });
+  // 票數只在頒獎時用來算名次（重新整理頁面時票數可能比狀態晚到，要補畫一次）
+  store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') { viewKey = ''; render(); } });
+}
+
+function showGate() {
+  if (subscribed || (!overlay.hidden && $('screen-gate'))) return;
   overlay.hidden = false;
   overlay.innerHTML = `<div class="box">
     <h2>投影畫面</h2>
-    <p class="muted">${u ? `${esc(u.email || u.name)} 不是管理者帳號。` : '請用管理者的 Google 帳號登入。'}</p>
-    <button class="btn btn-primary btn-lg" id="auth-btn">${u ? '登出換帳號' : '使用 Google 登入'}</button>
+    <form class="login-form" id="screen-gate" novalidate>
+      <input class="input" id="screen-pw" type="password" inputmode="numeric" placeholder="輸入密碼" autocomplete="off">
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="screen-go">進入</button>
+      <p class="status err" id="screen-err"></p>
+    </form>
   </div>`;
-  $('auth-btn').onclick = () => (u ? store.signOut() : store.signInGoogle()).catch((e) => { const m = overlay.querySelector('.muted'); if (m) m.textContent = errorText(e); });
-});
+  $('screen-pw').focus();
+  $('screen-gate').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = $('screen-pw').value.trim(), err = $('screen-err'), btn = $('screen-go');
+    err.textContent = '';
+    if (!pw) { $('screen-pw').focus(); return; }
+    btn.disabled = true; btn.textContent = '確認中…';
+    try {
+      if (!store.uid()) await store.signInAnon();
+      // 正式模式由資料庫規則比對密碼；示範模式沒有規則，任何密碼都能進
+      await store.set(`screens/${store.uid()}`, { pw, ts: store.now() });
+      enter();
+    } catch (x) {
+      err.textContent = /PERMISSION_DENIED|permission/i.test(String(x?.code || x?.message)) ? '密碼錯誤' : errorText(x);
+      btn.disabled = false; btn.textContent = '進入';
+      $('screen-pw').select();
+    }
+  };
+}
 
 function qr(text) {
   if (!window.qrcode) return '';
