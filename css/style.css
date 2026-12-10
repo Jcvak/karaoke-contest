@@ -89,9 +89,15 @@ p { margin: 0; }
 /* =========================================================
    觀眾手機頁
    ========================================================= */
-.page-audience { overflow: hidden; background: radial-gradient(120% 55% at 50% 0%, #2c2023 0%, var(--velvet) 65%); }
-.aud-stage { position: relative; height: 100svh; max-width: 560px; margin: 0 auto; overflow: hidden; }
-.page-audience.has-banner .aud-stage { height: calc(100svh - 30px); }
+/* 手機 Safari 的網址列只有在頁面能捲動時才會縮小：
+   畫面本身固定在可視範圍（100dvh，網址列縮小時跟著變高），
+   body 比螢幕多出一點高度讓頁面能往上滑；滑一下網址列就縮成小條。
+   html 也鋪底色，網址列後面才不會露出黑色。 */
+html:has(.page-audience) { background: var(--velvet); overscroll-behavior-y: none; }
+.page-audience { min-height: calc(100lvh + 1px); background: radial-gradient(120% 55% at 50% 0%, #2c2023 0%, var(--velvet) 65%); }
+.page-audience #banner { position: fixed; top: 0; left: 0; right: 0; z-index: 30; }
+.aud-stage { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; max-width: 560px; margin: 0 auto; overflow: hidden; }
+.page-audience.has-banner .aud-stage { top: 30px; height: calc(100dvh - 30px); }
 /* 上台時名字後面有一圈微光，和大螢幕的聚光燈呼應 */
 .aud-stage::before {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s;
