@@ -246,7 +246,7 @@ function cardsView(d, a, prev) {
   return `${head}${n > 1 ? list : ''}
     ${winnerCard(w, { flipped: a.revealing, disabled: a.revealing, deck: remaining, enter: enter && !a.revealing, label: d.rest ? w.award : '' })}
     <div class="countdown ${a.revealing ? '' : 'done'}" id="cd" ${REVEAL_MS ? '' : 'style="display:none"'}><b id="cd-n">${REVEAL_MS / 1000}</b></div>
-    <p class="am-hint ${a.revealing ? 'live' : ''}" id="am-hint">${a.revealing ? (REVEAL_MS ? '請唸出得獎者名字' : '已顯示在大螢幕，請唸出得獎者名字') : n > 1 ? `點一下翻開第 ${a.shown + 1} 張，共 ${n} 張` : '點一下翻開得獎卡'}</p>`;
+    <p class="am-hint ${a.revealing ? 'live' : ''}" id="am-hint">${a.revealing ? (REVEAL_MS ? '請唸出得獎者名字' : '已顯示在大螢幕，請唸出得獎者名字') : ''}</p>`; // 翻開前不顯示提示（卡片背面已寫「點一下翻開」）
 }
 
 function winnerCard(w, { flipped = false, disabled = false, deck = 0, enter = false, label = '' } = {}) {
