@@ -4,6 +4,9 @@ import { esc, errorText, toast, confirmTap } from './util.js';
 
 
 const $ = (id) => document.getElementById(id);
+// 觀眾頁不會用到管理者，權限錯誤不要說「不是管理者」
+const isDenied = (e) => /PERMISSION_DENIED|permission/i.test(String(e?.code || e?.message || e));
+const audErr = (e) => (isDenied(e) ? '沒有權限（可能評分已截止，或登入資料已被移除，請重新整理）' : errorText(e));
 const stage = $('stage'), panel = $('panel'), msg = $('msg');
 const C = CONFIG.criteria;
 
@@ -257,7 +260,7 @@ document.addEventListener('click', async (e) => {
     }
   } catch (err) {
     b.disabled = false;
-    toast(errorText(err), 4000);
+    toast(audErr(err), 4000);
   }
 });
 
@@ -282,6 +285,7 @@ document.addEventListener('submit', async (e) => {
     const taken = String(x?.message) === 'SID_TAKEN';
     err.textContent = taken ? '這個學號已經在另一支手機登入。請用原本的手機，或請工作人員在控制台把它移除後再登入。'
       : /admin-restricted|operation-not-allowed/i.test(String(x?.code || x?.message)) ? '系統尚未開放登入，請通知工作人員（Firebase 匿名登入未啟用）'
+      : isDenied(x) ? '登入失敗：系統權限設定尚未完成，請通知工作人員'
       : '登入失敗：' + errorText(x);
     btn.disabled = false; btn.textContent = '開始評分';
   }
@@ -297,7 +301,7 @@ async function submitVote() {
     await store.set(`votes/${pid}/${user.uid}`, v);
     status = { text: '', err: false };
   } catch (err) {
-    status = { text: '送出失敗：' + errorText(err), err: true };
+    status = { text: '送出失敗：' + audErr(err), err: true };
   }
   busy = false;
   syncVoteUI();
