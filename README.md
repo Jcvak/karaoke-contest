@@ -2,6 +2,8 @@
 
 GitHub Pages（放網頁）＋ Firebase Realtime Database（即時同步資料）。完全免費，40 人用綽綽有餘。
 
+目前進度、待辦和換裝置接手的方法寫在 [CLAUDE.md](CLAUDE.md)。
+
 | 頁面 | 網址 | 誰用 |
 |---|---|---|
 | 觀眾評分 | <https://jcvak.github.io/karaoke-contest/> | 所有觀眾（大螢幕待機時會顯示 QR Code） |

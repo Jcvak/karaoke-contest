@@ -1,0 +1,82 @@
+# 工作狀態與接手說明
+
+115年學科所聖誕晚會 K歌大賽的即時評分系統。這份檔案記錄目前做到哪裡、做過哪些決定，換一台裝置（或另一個 Claude）可以直接接著改。
+使用與部署說明在 [README.md](README.md)。
+
+## 目前狀態（2026-12-10）
+
+- **已上線**：<https://jcvak.github.io/karaoke-contest/>（觀眾）、`admin.html`（控制台）、`screen.html`（投影）。
+  推到 `main` 約一分鐘後 GitHub Pages 自動更新。
+- **Firebase 專案** `karaoke-contest-63587`，Realtime Database 在新加坡（asia-southeast1）。
+  Google 登入已開啟，授權網域已加 `jcvak.github.io`，Gemini 與 Analytics 沒開。
+- **資料庫規則**已發布到 Firebase 後台，管理者是建立專案的那個 Google 帳號。
+- **表演者名單**：已從原本的 Google 表單匯入 13 組（順序同表單）。**歌名是暫填的**，拿到真正歌單要換掉。
+  好幾位唱不只一次（例如王浩宇在第 5、6、12 組），一定要有正確歌名才不會叫錯人上台。
+- 正式資料庫最後看到停在「頒獎中、第一名信封」，像是有人排練過。活動前在控制台按「清除所有評分」（會回到待機）。
+
+## 待辦
+
+- [ ] 換上真正的歌名（控制台「編輯」，或直接改資料庫 `performers/*/song`）。
+- [ ] 活動前清除排練留下的評分與頒獎進度。
+- [ ] 原 Google 表單寫的是 1～5 分，本系統是 1～100 分（使用者要求的），主持稿若有提到分數範圍要一起改。
+
+## 換裝置怎麼接手
+
+```
+git clone https://github.com/Jcvak/karaoke-contest.git
+cd karaoke-contest
+python -m http.server 8123      # 或任何靜態伺服器
+```
+
+- 本機打開 `http://localhost:8123/admin.html?demo`、`screen.html?demo`、`/?demo`：**網址加 `?demo` 就是示範模式**，資料只存在那台電腦的瀏覽器，不會動到正式資料庫。示範模式的「登入」會直接給假帳號。
+- 不加 `?demo` 就是連正式 Firebase（`js/config.js` 裡的設定本來就是公開的）。`localhost` 已在授權網域，可以用 Google 登入。
+- **`database.rules.local.json` 沒有放上 GitHub**（裡面有管理者 Email）。要改規則時：拿 `database.rules.json`，把所有 `ADMIN_EMAIL` 換成管理者 Gmail，貼到 Firebase 後台 → Realtime Database → 規則 → 發布。不要把填好 Email 的版本 commit 上來。
+- 推上 GitHub 需要該裝置登入 Jcvak 帳號（第一次 `git push` 會跳 GitHub 登入）。
+
+## 程式結構
+
+| 檔案 | 內容 |
+|---|---|
+| `js/config.js` | 活動名稱、Firebase 設定、評分項目與權重（20% / 80%）、獎項與名次 |
+| `js/store.js` | 資料層：Firebase 或示範模式（localStorage + BroadcastChannel），`?demo` 切換 |
+| `js/util.js` | 計分、排名、獎項分配、`awardRows`（入圍獎排法）、`fitLine`（不換行縮字）、兩段式確認按鈕、`REVEAL_MS` |
+| `js/admin.js` | 控制台與頒獎模式（信封、得獎卡） |
+| `js/screen.js` | 投影畫面：燈光、頒獎揭曉、FLIP 動畫、音效場景 |
+| `js/audience.js` | 觀眾評分頁（直立拖曳評分條） |
+| `js/sound.js` | 頒獎音樂（交叉淡化無縫循環）與心跳聲 |
+| `js/seal.js` | 信封蠟封的 SVG（小人圖案） |
+| `audio/` | `award-music.mp3`（聖誕版 B）、`heartbeat.mp3`；`backup/calm-strings.mp3` 是舊的純弦樂版 |
+
+資料庫：`state`（phase：idle / ready / voting / closed / awards，`current`，`award`）、`performers`、`votes/$pid/$uid`、`admin`（只有管理者讀得到，用來判斷是不是管理者）。
+
+## 使用者已經定下的設計決定（改之前先確認）
+
+**風格**
+- 低彩度「絲絨布幕＋鎢絲燈」色調；不要綠色、不要 emoji、不要卡片式 UI。
+- 頁面不能跳瀏覽器的 confirm / alert / prompt：要確認的動作一律做成同一顆按鈕按兩次（第一次變成「再按一次…」，4 秒內再按才執行）。
+
+**投影畫面**
+- 投影畫面永遠不顯示分數。
+- 上台準備時開燈；開始評分後關燈只留聚光燈。
+
+**頒獎流程**
+- 手機變成信封介面交給主持人。入圍獎（3 張）→ 第三名 → 第二名 → 第一名。
+- 翻開得獎卡**立刻**顯示在大螢幕（`REVEAL_MS = 0`，原本是 3 秒倒數，使用者要求拿掉）。名字在卡上停約 2.5 秒後自動換下一張。
+- 大螢幕一開始只有獎項名稱置中，得獎者出現時名稱往上移讓位。不顯示「？？？」。沒有彩帶。
+
+**排版**
+- 名字一律不換行，雙人組寫成「甲、乙」也要同一行，太寬就縮字（大螢幕與主持人得獎卡都是）。
+- 入圍獎三位的排法：
+  - 全單人排一列。
+  - 有雙人組時上一下二，上排放跟另外兩組類型不同的那組：一單兩雙→單人在上；兩單一雙→雙人在上；三雙→第一位在上。
+
+**音效**（只在投影電腦播放）
+- 頒獎音樂：低調、帶一點聖誕感，鐘琴、豎琴、撥弦；無鋼琴主旋律、無鼓。
+- 心跳聲在以下時機淡入，音樂降到三成：拆開入圍獎信封、按「開始頒發第三名／第二名／第一名」（大螢幕同時切到該獎項）、下一張卡準備好時。
+- 名字一出來，心跳淡出、音樂升回。
+- 音效由 ElevenLabs 生成（flow `hCZfwujw7ODIVXPgiSLE`）。
+
+## 改完怎麼驗證
+
+用 `?demo` 開控制台＋投影兩個分頁跑一次流程。頒獎可以直接改 localStorage 的 `karaoke-demo-db` 塞測試資料，再對 `BroadcastChannel('karaoke-demo-db')` 發訊息讓頁面重讀。
+音效狀態可在投影頁用 `(await import('/js/sound.js')).soundDebug()` 查看（要先在頁面上點一下解鎖聲音）。
