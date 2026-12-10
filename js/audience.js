@@ -35,10 +35,18 @@ if (store.mode === 'demo') {
   $('banner').innerHTML = '<div class="banner demo">示範模式：資料只在這台電腦的瀏覽器分頁之間同步</div>';
   document.body.classList.add('has-banner');
 }
+// Firebase 一開頁一定先回報「未連線」，馬上又連上；斷線超過 3 秒才顯示提示，
+// 不然每次開頁都會閃一下紅條（手機 Safari 還會拿它把狀態列染成紅色）。
+let offlineTimer = null;
+const setOffline = (off) => {
+  $('banner').innerHTML = off ? '<div class="banner">連線中斷，正在重新連線…</div>' : '';
+  document.body.classList.toggle('has-banner', off);
+};
 store.onConnected((ok) => {
   if (store.mode === 'demo') return;
-  $('banner').innerHTML = ok ? '' : '<div class="banner">連線中斷，正在重新連線…</div>';
-  document.body.classList.toggle('has-banner', !ok);
+  clearTimeout(offlineTimer);
+  if (ok) setOffline(false);
+  else offlineTimer = setTimeout(() => setOffline(true), 3000);
 });
 
 store.onAuth((u) => { user = u; authReady = true; resubVote(); render(); });
