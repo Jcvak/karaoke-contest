@@ -29,7 +29,7 @@ let store;
 try { store = await createStore(); } catch (e) { overlay.innerHTML = `<div class="box"><h2>載入失敗</h2><p>${esc(errorText(e))}</p></div>`; throw e; }
 
 let state = { phase: 'idle' }, performers = {}, votes = {};
-let subscribed = false, viewKey = '';
+let subscribed = false, viewKey = '', votesReady = false;
 
 // 進入投影畫面：管理者帳號直接進；其他人輸入投影密碼。
 // 密碼只寫在 Firebase 資料庫規則裡（不在公開的程式碼）：寫入 screens/$uid 時規則比對密碼，
@@ -48,7 +48,7 @@ function enter() {
   store.on('state', (s) => { state = s || { phase: 'idle' }; render(); });
   store.on('performers', (p) => { performers = p || {}; render(); });
   // 票數只在頒獎時用來算名次（重新整理頁面時票數可能比狀態晚到，要補畫一次）
-  store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') render(); });
+  store.on('votes', (v) => { votes = v || {}; votesReady = true; if (state.phase === 'awards') render(); });
 }
 
 function showGate() {
@@ -142,6 +142,9 @@ function render() {
   // 上台還沒開始評分時開場燈，開始後關燈只留聚光燈
   document.body.classList.toggle('house', !!onStage && ph === 'ready');
 
+  // 頒獎畫面要等評分讀到才畫：沒有評分時大家都沒名次，會先閃一下錯的得獎名單
+  if (ph === 'awards' && !votesReady) return;
+
   let key, a, env = -1;
   if (ph === 'awards') {
     a = effectiveAward();
@@ -163,13 +166,6 @@ function render() {
     const total = data[a.env]?.winners.length || 0;
     waiting = a.shown < total && !a.justRevealed;
   }
-  // 參加獎一次只顯示一組：等待時是獎項名稱，揭曉後換成那一組的標頭和名字
-  let restIdx = -1;
-  if (env >= 0 && data[env]?.rest) {
-    const shown = a.opened ? Math.min(a.shown, data[env].winners.length) : 0;
-    restIdx = waiting || !shown ? -1 : shown - 1;
-    key.push(restIdx);
-  }
   setSoundScene(ph !== 'awards' ? 'off' : waiting ? 'heart' : 'music');
   syncHint();
 
@@ -177,10 +173,7 @@ function render() {
   const fresh = key !== viewKey;
   viewKey = key;
   if (ph === 'awards') {
-    if (env >= 0 && data[env].rest) {
-      if (fresh) buildRest(data[env], restIdx);
-      view.querySelector('.sc-awards')?.classList.toggle('suspense', waiting);
-    } else if (env >= 0) {
+    if (env >= 0) {
       const shown = a.opened ? a.shown : 0;
       if (fresh) buildAward(data[env]);
       updateSlots(data[env], shown, waiting, !fresh);
@@ -228,37 +221,35 @@ function renderSummary(data) {
       <span class="lv">${esc(winnerTitle(d, w))}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`);
 }
 
-// 參加獎：i < 0 是等待揭曉（獎項名稱置中），否則顯示第 i 組的標頭和名字
-function buildRest(d, i) {
-  light('on');
-  if (i < 0 || !d.winners[i]) {
-    awardOnScreen = null;
-    swapView(`<div class="sc-awards"><div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div></div>`);
-    return;
-  }
-  const w = d.winners[i];
-  awardOnScreen = { winners: [w] };
-  swapView(`<div class="sc-awards aw-rest"><div class="aw-prize">${esc(d.prize)}</div><div class="aw-title">${esc(w.award)}</div>
-    <div class="aw-names single on"><div class="aw-row on"><div class="aw-slot on"><div class="aw-name reveal">${nameHtml(w)}</div></div></div></div></div>`);
-  fitAwardNames();
-  swell();
-}
-
 // 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者
 // 得獎者的位置一開始就排好（入圍獎三位的上一下二），揭曉時名字出現在自己的位置
 let awardOnScreen = null;
-const nameHtml = (w) => `<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
-const rowsHtml = (d, fill) => awardRows(d.winners).map((r) => `<div class="aw-row">${r
-  .map((i) => `<div class="aw-slot" data-i="${i}">${fill ? `<div class="aw-name">${nameHtml(d.winners[i])}</div>` : ''}</div>`)
+// 參加獎的每一組上方多一行自己的標頭（例如「耀眼星光獎」）
+const nameHtml = (w, d) => `${d?.rest ? `<div class="lb">${esc(w.award)}</div>` : ''}<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
+const rowsHtml = (d, fill) => (d.rest ? restRows(d.winners.length) : awardRows(d.winners)).map((r) => `<div class="aw-row">${r
+  .map((i) => `<div class="aw-slot" data-i="${i}">${fill ? `<div class="aw-name">${nameHtml(d.winners[i], d)}</div>` : ''}</div>`)
   .join('')}</div>`).join('');
+
+// 參加獎人數多：每列最多 4 組，各列人數盡量平均、上面的列多一點（7 組 → 4＋3）
+function restRows(n) {
+  const rows = Math.ceil(n / 4) || 1;
+  const out = [];
+  let i = 0;
+  for (let r = 0; r < rows; r++) {
+    const k = Math.ceil((n - i) / (rows - r));
+    out.push(Array.from({ length: k }, (_, j) => i + j));
+    i += k;
+  }
+  return out.filter((r) => r.length);
+}
 
 function buildAward(d) {
   light('on');
-  const single = d.winners.length === 1;
+  const single = d.winners.length === 1 && !d.rest;
   awardOnScreen = d;
   swapView(`<div class="sc-awards">
     <div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div>
-    ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
+    ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''} ${d.rest ? 'rest' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
   </div>`);
   fitAwardNames();
 }
@@ -269,10 +260,11 @@ function fitAwardNames() {
   const names = view.querySelector('.aw-names');
   if (!names || !awardOnScreen) return;
   names.style.setProperty('--nm-scale', 1);
+  // 量寬度用的複本放在名單外面：名單在第一位揭曉前是隱藏的，放在裡面會量到 0
   const m = document.createElement('div');
-  m.className = 'aw-measure';
+  m.className = `aw-names aw-measure ${names.classList.contains('rest') ? 'rest' : ''} ${names.classList.contains('single') ? 'single' : ''}`;
   m.innerHTML = rowsHtml(awardOnScreen, true);
-  names.appendChild(m);
+  names.parentElement.appendChild(m);
   const widest = Math.max(...[...m.children].map((r) => r.scrollWidth));
   m.remove();
   const maxW = innerWidth * 0.9;
@@ -308,7 +300,7 @@ function updateSlots(d, shown, revealing, animate) {
   for (let i = have; i < want; i++) {
     const el = document.createElement('div');
     el.className = 'aw-name' + (animate ? ' reveal' : '');
-    el.innerHTML = nameHtml(d.winners[i]);
+    el.innerHTML = nameHtml(d.winners[i], d);
     names.querySelector(`.aw-slot[data-i="${i}"]`)?.appendChild(el);
   }
   syncRows(names);

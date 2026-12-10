@@ -19,6 +19,8 @@ store.onConnected((ok) => {
   if (store.mode !== 'demo') $('banner').innerHTML = ok ? '' : '<div class="banner">連線中斷，正在重新連線…</div>';
 });
 
+let votesReady = false; // 評分讀到之前不畫頒獎模式（否則得獎名單會先錯一下）
+
 store.onAuth((u) => {
   user = u;
   renderGate();
@@ -32,7 +34,7 @@ store.onAuth((u) => {
       renderAll();
     }, onErr);
     store.on('performers', (p) => { performers = p || {}; renderAll(); }, onErr);
-    store.on('votes', (v) => { votes = v || {}; renderNow(); renderList(); renderVoters(); renderRank(); renderAwards(); renderAwardMode(); restoreArmed(); }, onErr);
+    store.on('votes', (v) => { votes = v || {}; votesReady = true; renderNow(); renderList(); renderVoters(); renderRank(); renderAwards(); renderAwardMode(); restoreArmed(); }, onErr);
     store.on('voters', (v) => { voters = v || {}; renderVoters(); restoreArmed(); }, onErr);
   }
 });
@@ -137,6 +139,7 @@ function renderAwardMode() {
   document.body.classList.toggle('award-on', on);
   if (!on) { amKey = ''; amPrev = null; stopTicker(); releaseWake(); return; }
   holdWake();
+  if (!votesReady) { if (!box.innerHTML) box.innerHTML = '<div class="loading">載入中…</div>'; return; }
 
   const a = awardState();
   const data = awardList(stats());
