@@ -417,7 +417,7 @@ function renderTools() {
   $('tools').innerHTML = `<h2>連結與工具</h2>
     <div class="hint">觀眾評分連結（大螢幕待機時也會顯示 QR Code）</div>
     <div class="linkbox"><input class="input" readonly value="${esc(aud)}"><button class="btn btn-sm" data-act="copy" data-v="${esc(aud)}">複製</button></div>
-    <div class="hint">投影畫面（在電腦打開並用管理者帳號登入）</div>
+    <div class="hint">投影畫面（在電腦打開，輸入投影密碼）</div>
     <div class="linkbox"><input class="input" readonly value="${esc(scr)}"><button class="btn btn-sm" data-act="copy" data-v="${esc(scr)}">複製</button></div>
     <div class="ctrl" style="margin-top:12px">
       <button class="btn" data-act="export">匯出評分 CSV</button>
