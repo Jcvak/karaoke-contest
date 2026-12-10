@@ -9,7 +9,8 @@ const A = CONFIG.awards;
 
 const store = await createStore();
 let user = null, subscribed = false;
-let state = { phase: 'idle' }, performers = {}, votes = {};
+let state = { phase: 'idle' }, performers = {}, votes = {}, voters = {};
+let voterFilter = '';       // 評分者名單的搜尋字
 let editing = null;          // 編輯名單時的暫存陣列
 let showPanel = false;       // 頒獎中暫時切回一般控制台
 
@@ -31,7 +32,8 @@ store.onAuth((u) => {
       renderAll();
     }, onErr);
     store.on('performers', (p) => { performers = p || {}; renderAll(); }, onErr);
-    store.on('votes', (v) => { votes = v || {}; renderNow(); renderList(); renderRank(); renderAwards(); renderAwardMode(); restoreArmed(); }, onErr);
+    store.on('votes', (v) => { votes = v || {}; renderNow(); renderList(); renderVoters(); renderRank(); renderAwards(); renderAwardMode(); restoreArmed(); }, onErr);
+    store.on('voters', (v) => { voters = v || {}; renderVoters(); restoreArmed(); }, onErr);
   }
 });
 
@@ -49,7 +51,7 @@ function renderGate() {
 
 function renderAll() {
   if (!user?.isAdmin) return;
-  renderNow(); renderAwards(); renderList(); renderRank(); renderTools(); renderAwardMode();
+  renderNow(); renderAwards(); renderList(); renderVoters(); renderRank(); renderTools(); renderAwardMode();
   restoreArmed();
 }
 
@@ -291,6 +293,54 @@ function renderEditor() {
     </div>`;
 }
 
+// ---------------- 評分者 ----------------
+// 每位評分者評了幾位表演者（uid -> 數量）
+function voteCounts() {
+  const n = {};
+  for (const pv of Object.values(votes)) for (const uid of Object.keys(pv || {})) n[uid] = (n[uid] || 0) + 1;
+  return n;
+}
+
+function renderVoters() {
+  if (!user?.isAdmin) return;
+  const sec = $('voters');
+  // 搜尋框只建一次，名單更新時才不會打斷輸入
+  if (!sec.querySelector('#voter-rows')) {
+    sec.innerHTML = `<h2>評分者 <span class="hint" id="voter-count"></span></h2>
+      <input class="input" id="voter-filter" placeholder="搜尋學號或姓名" autocomplete="off" style="margin-bottom:8px">
+      <div id="voter-rows"></div>`;
+    $('voter-filter').value = voterFilter;
+  }
+  const counts = voteCounts();
+  const cur = state.current;
+  const curVoted = (uid) => !!votes[cur]?.[uid];
+  const rows = Object.entries(voters).map(([uid, v]) => ({ uid, sid: v.sid || '', name: v.name || '', n: counts[uid] || 0 }));
+  // 有評分但已經登出的人（評分仍然計入）
+  const orphans = Object.keys(counts).filter((uid) => !voters[uid]).map((uid) => ({ uid, sid: '', name: '（已登出）', n: counts[uid] }));
+  const q = voterFilter.trim().toUpperCase();
+  const shown = [...rows.sort((a, b) => a.sid.localeCompare(b.sid)), ...orphans]
+    .filter((r) => !q || r.sid.includes(q) || r.name.toUpperCase().includes(q));
+  const ph = state.phase;
+  const showCur = cur && ['voting', 'closed'].includes(ph);
+  $('voter-count').textContent = `${rows.length} 人登入${orphans.length ? `，另有 ${orphans.length} 位已登出` : ''}`;
+  $('voter-rows').innerHTML = shown.length ? `<table class="rank voters">
+      <thead><tr><th>學號</th><th>姓名</th><th class="num">已評</th>${showCur ? '<th class="num">這輪</th>' : ''}<th></th></tr></thead>
+      <tbody>${shown.map((r) => `<tr>
+        <td>${esc(r.sid)}</td><td>${esc(r.name)}</td><td class="num">${r.n}</td>
+        ${showCur ? `<td class="num">${curVoted(r.uid) ? '已評' : '—'}</td>` : ''}
+        <td class="num"><button class="btn btn-sm" data-act="voter-del" data-id="${esc(r.uid)}">移除</button></td></tr>`).join('')}
+      </tbody></table>`
+    : `<p class="muted">${q ? '找不到符合的人' : '還沒有人登入'}</p>`;
+}
+
+async function removeVoter(uid) {
+  const v = voters[uid];
+  const patch = { [`voters/${uid}`]: null };
+  if (v?.sid) patch[`sids/${v.sid}`] = null;
+  for (const [pid, pv] of Object.entries(votes)) if (pv?.[uid]) patch[`votes/${pid}/${uid}`] = null;
+  await store.update('', patch);
+}
+
 // ---------------- 排行 ----------------
 function renderRank() {
   const ranked = ranking(stats());
@@ -314,7 +364,7 @@ function renderTools() {
     <div class="linkbox"><input class="input" readonly value="${esc(scr)}"><button class="btn btn-sm" data-act="copy" data-v="${esc(scr)}">複製</button></div>
     <div class="ctrl" style="margin-top:12px">
       <button class="btn" data-act="export">匯出評分 CSV</button>
-      <button class="btn btn-red" data-act="reset">清除所有評分</button>
+      <button class="btn btn-red" data-act="reset">清除所有評分與評分者</button>
     </div>`;
 }
 
@@ -323,6 +373,7 @@ const setState = (patch) => store.update('state', { ...patch, updatedAt: store.n
 
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.id === 'voter-filter') { voterFilter = t.value; renderVoters(); return; }
   if (editing && t.dataset.field) editing[Number(t.dataset.i)][t.dataset.field] = t.value;
 });
 
@@ -426,10 +477,19 @@ document.addEventListener('click', async (e) => {
         try { await navigator.clipboard.writeText(b.dataset.v); toast('已複製'); }
         catch { toast('無法自動複製，請長按網址手動複製', 4000); }
         break;
+      case 'voter-del': {
+        const v = voters[id];
+        const n = voteCounts()[id] || 0;
+        const who = v ? `${v.sid} ${v.name}` : '這位已登出的評分者';
+        if (!confirmTap(b, '再按一次移除', `${who}${n ? `，會一併刪掉 ${n} 筆評分` : ''}`)) return;
+        await removeVoter(id);
+        toast(`已移除 ${v ? v.name : '評分者'}`);
+        break;
+      }
       case 'export': exportCsv(); break;
       case 'reset':
-        if (!confirmTap(b, '再按一次清除，無法復原', '會刪掉所有人的評分')) return;
-        await store.remove('votes');
+        if (!confirmTap(b, '再按一次清除，無法復原', '會刪掉所有評分，所有人要重新登入')) return;
+        await store.update('', { votes: null, voters: null, sids: null });
         await store.set('state', { phase: 'idle', updatedAt: store.now() });
         toast('已清除');
         break;
@@ -440,12 +500,13 @@ document.addEventListener('click', async (e) => {
 });
 
 function exportCsv() {
-  const rows = [['表演者', '歌名', '評分者ID', ...C.map((c) => c.label), '加權總分']];
+  const rows = [['表演者', '歌名', '學號', '姓名', ...C.map((c) => c.label), '加權總分']];
   const st = stats();
   for (const p of st) {
     for (const [uid, v] of Object.entries(votes[p.id] || {})) {
       const total = C.reduce((s, c) => s + (Number(v[c.key]) || 0) / c.max * c.weight, 0);
-      rows.push([p.name, p.song || '', uid, ...C.map((c) => v[c.key]), total.toFixed(2)]);
+      const who = voters[uid];
+      rows.push([p.name, p.song || '', who?.sid || '', who?.name || `（已登出）${uid.slice(0, 6)}`, ...C.map((c) => v[c.key]), total.toFixed(2)]);
     }
   }
   rows.push([]);

@@ -20,7 +20,7 @@ async function createFirebaseStore() {
   const app = initializeApp(CONFIG.firebase);
   const auth = A.getAuth(app);
   const db = D.getDatabase(app);
-  const r = (path) => D.ref(db, path);
+  const r = (path) => (path ? D.ref(db, path) : D.ref(db));
 
   return {
     mode: 'firebase',
@@ -38,6 +38,7 @@ async function createFirebaseStore() {
     signInGoogle: () => A.signInWithPopup(auth, new A.GoogleAuthProvider()),
     signInAnon: () => A.signInAnonymously(auth),
     signOut: () => A.signOut(auth),
+    uid: () => auth.currentUser?.uid || null,
     on(path, cb, onErr) {
       return D.onValue(r(path), (s) => cb(s.val()), (e) => onErr && onErr(e));
     },
@@ -110,6 +111,7 @@ function createDemoStore() {
     signInGoogle: async () => setUser(fakeUser()),
     signInAnon: async () => setUser(fakeUser()),
     signOut: async () => setUser(null),
+    uid: () => user?.uid || null,
     on(path, cb) {
       let last;
       const l = () => {
@@ -125,7 +127,7 @@ function createDemoStore() {
     get: async (path) => clone(getAt(path)),
     set: async (path, v) => { setAt(path, v); commit(); },
     update: async (path, patch) => {
-      for (const [k, v] of Object.entries(patch)) setAt(path + '/' + k, v);
+      for (const [k, v] of Object.entries(patch)) setAt((path ? path + '/' : '') + k, v);
       commit();
     },
     push: async (path, v) => {

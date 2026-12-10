@@ -17,13 +17,33 @@
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
     },
 
+    "voters": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['sid', 'name', 'ts']) && newData.child('sid').isString() && newData.child('sid').val().matches(/^[A-Z0-9]{4,12}$/) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('ts').isNumber() && newData.parent().parent().child('sids').child(newData.child('sid').val()).val() == $uid"
+      }
+    },
+
+    "sids": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$sid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.val() == auth.uid) && (!newData.exists() || newData.val() == auth.uid)",
+        ".validate": "$sid.matches(/^[A-Z0-9]{4,12}$/) && newData.isString()"
+      }
+    },
+
     "votes": {
       ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       "$pid": {
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "auth != null && auth.uid == $uid && root.child('state/phase').val() == 'voting' && root.child('state/current').val() == $pid",
+          ".write": "auth != null && auth.uid == $uid && root.child('voters/' + $uid).exists() && root.child('state/phase').val() == 'voting' && root.child('state/current').val() == $pid",
           ".validate": "newData.hasChildren(['interp', 'singing', 'ts']) && newData.child('interp').isNumber() && newData.child('interp').val() >= 1 && newData.child('interp').val() <= 100 && newData.child('singing').isNumber() && newData.child('singing').val() >= 1 && newData.child('singing').val() <= 100 && newData.child('ts').isNumber()"
         }
       }

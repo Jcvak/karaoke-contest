@@ -8,7 +8,9 @@
 - **已上線**：<https://jcvak.github.io/karaoke-contest/>（觀眾）、`admin.html`（控制台）、`screen.html`（投影）。
   推到 `main` 約一分鐘後 GitHub Pages 自動更新。
 - **Firebase 專案** `karaoke-contest-63587`，Realtime Database 在新加坡（asia-southeast1）。
-  Google 登入已開啟，授權網域已加 `jcvak.github.io`，Gemini 與 Analytics 沒開。
+  Google 登入已開啟（管理者用），授權網域已加 `jcvak.github.io`，Gemini 與 Analytics 沒開。
+- **觀眾登入改成學號＋姓名**（2026-12-10）：背後是 Firebase 匿名登入，資料在 `voters/$uid`、`sids/$學號`。
+  **要在 Firebase 後台啟用「匿名」登入，並重新發布 `database.rules.json`**，否則觀眾登入／評分會失敗。
 - **資料庫規則**已發布到 Firebase 後台，管理者是建立專案的那個 Google 帳號。
 - **表演者名單**：已從原本的 Google 表單匯入 13 組（順序同表單）。**歌名是暫填的**，拿到真正歌單要換掉。
   好幾位唱不只一次（例如王浩宇在第 5、6、12 組），一定要有正確歌名才不會叫錯人上台。
@@ -16,8 +18,9 @@
 
 ## 待辦
 
+- [ ] Firebase 後台：Authentication 啟用「匿名」、重新發布資料庫規則（學號登入需要）。
 - [ ] 換上真正的歌名（控制台「編輯」，或直接改資料庫 `performers/*/song`）。
-- [ ] 活動前清除排練留下的評分與頒獎進度。
+- [ ] 活動前按「清除所有評分與評分者」，清掉排練留下的評分、評分者與頒獎進度。
 - [ ] 原 Google 表單寫的是 1～5 分，本系統是 1～100 分（使用者要求的），主持稿若有提到分數範圍要一起改。
 
 ## 換裝置怎麼接手
@@ -40,14 +43,21 @@ python -m http.server 8123      # 或任何靜態伺服器
 | `js/config.js` | 活動名稱、Firebase 設定、評分項目與權重（20% / 80%）、獎項與名次 |
 | `js/store.js` | 資料層：Firebase 或示範模式（localStorage + BroadcastChannel），`?demo` 切換 |
 | `js/util.js` | 計分、排名、獎項分配、`awardRows`（入圍獎排法）、`fitLine`（不換行縮字）、兩段式確認按鈕、`REVEAL_MS` |
-| `js/admin.js` | 控制台與頒獎模式（信封、得獎卡） |
+| `js/admin.js` | 控制台（含「評分者」名單與移除）與頒獎模式（信封、得獎卡） |
 | `js/screen.js` | 投影畫面：燈光、頒獎揭曉、FLIP 動畫、音效場景 |
-| `js/audience.js` | 觀眾評分頁（直立拖曳評分條） |
+| `js/audience.js` | 觀眾評分頁：學號＋姓名登入、直立拖曳評分條 |
 | `js/sound.js` | 頒獎音樂（交叉淡化無縫循環）與心跳聲 |
 | `js/seal.js` | 信封蠟封的 SVG（小人圖案） |
 | `audio/` | `award-music.mp3`（聖誕版 B）、`heartbeat.mp3`；`backup/calm-strings.mp3` 是舊的純弦樂版 |
 
-資料庫：`state`（phase：idle / ready / voting / closed / awards，`current`，`award`）、`performers`、`votes/$pid/$uid`、`admin`（只有管理者讀得到，用來判斷是不是管理者）。
+資料庫：`state`（phase：idle / ready / voting / closed / awards，`current`，`award`）、`performers`、`votes/$pid/$uid`、
+`voters/$uid`（`sid`、`name`、`ts`）、`sids/$sid`（= uid，一個學號只能被一支手機占用）、`admin`（只有管理者讀得到，用來判斷是不是管理者）。
+
+**評分者登入**
+- 學號英數 4～12 碼、自動轉大寫（`config.js` 的 `studentIdPattern` 與規則要一致）。沒有學生名單比對，任何格式正確的學號都能登入。
+- 觀眾登出只放掉學號、保留匿名身分：同一支手機重新登入後評分還在，也不能多評。
+- 控制台「移除」= 刪 `voters/$uid`、`sids/$sid` 和他所有評分；他的手機回到登入畫面並顯示「已被移出」。
+- 有評分但已登出的人在控制台列為「（已登出）」，評分仍計入。
 
 ## 使用者已經定下的設計決定（改之前先確認）
 

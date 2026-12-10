@@ -192,6 +192,11 @@ html:has(.page-audience) { background: var(--velvet); overscroll-behavior-y: non
 .center-msg .scores { display: flex; gap: 36px; justify-content: center; margin-top: 4px; }
 .center-msg .scores b { display: block; font-size: 2.4rem; font-weight: 300; color: var(--candle); line-height: 1.1; }
 .center-msg .scores span { font-size: 0.8rem; color: var(--smoke); }
+/* 學號＋姓名登入 */
+.login-form { display: grid; gap: 10px; width: min(320px, 100%); margin-top: 6px; }
+.login-form .input { text-align: center; font-size: 1.05rem; padding: 13px 14px; }
+.login-form .btn { margin-top: 4px; }
+.login-form .status { margin-top: 0; line-height: 1.5; }
 .warn { border: 1px solid var(--brick); border-radius: 10px; padding: 12px; font-size: 0.9rem; text-align: left; color: #e3c2bc; }
 
 /* =========================================================

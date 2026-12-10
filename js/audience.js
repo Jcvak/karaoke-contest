@@ -2,15 +2,6 @@ import { CONFIG } from './config.js';
 import { createStore } from './store.js';
 import { esc, errorText, toast, confirmTap } from './util.js';
 
-// LINE 內建瀏覽器擋 Google 登入：自動改用外部瀏覽器開啟
-(() => {
-  if (/\bLine\//i.test(navigator.userAgent) && !/openExternalBrowser=1/.test(location.search)) {
-    const u = new URL(location.href);
-    u.searchParams.set('openExternalBrowser', '1');
-    location.replace(u.toString());
-  }
-})();
-const IN_APP = /FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(navigator.userAgent);
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), panel = $('panel'), msg = $('msg');
@@ -25,6 +16,10 @@ try {
 }
 
 let user = null, authReady = false;
+// 評分者資料（學號＋姓名）存在 voters/$uid；沒有這筆就要先填學號姓名
+let profile = null, profileReady = false, profileUnsub = null, profileUid = '';
+let removed = false;        // 被控制台移除（不是自己登出）時顯示提示
+let selfLogout = false;
 let state = { phase: 'idle' }, performers = {};
 let myVote = null, voteUnsub = null, voteKey = '';
 const drafts = {};          // pid -> { interp, singing }
@@ -49,7 +44,21 @@ store.onConnected((ok) => {
   else offlineTimer = setTimeout(() => setOffline(true), 3000);
 });
 
-store.onAuth((u) => { user = u; authReady = true; resubVote(); render(); });
+store.onAuth((u) => { user = u; authReady = true; resubProfile(); resubVote(); render(); });
+
+function resubProfile() {
+  const uid = user?.uid || '';
+  if (uid === profileUid) return;
+  profileUid = uid;
+  if (profileUnsub) profileUnsub();
+  profileUnsub = null; profile = null; profileReady = !uid;
+  if (!uid) return;
+  profileUnsub = store.on(`voters/${uid}`, (v) => {
+    if (profile && !v && !selfLogout) removed = true;
+    if (v) { removed = false; selfLogout = false; }
+    profile = v; profileReady = true; render();
+  }, () => { profile = null; profileReady = true; render(); });
+}
 store.on('state', (s) => {
   const prev = state.current;
   state = s || { phase: 'idle' };
@@ -69,16 +78,16 @@ function resubVote() {
 
 // ---------------- render ----------------
 function render() {
-  if (!authReady) return;
+  if (!authReady || (user && !profileReady)) return;
   const p = performers[state.current];
-  const phase = !user ? 'login'
+  const phase = !user || !profile ? 'login'
     : state.phase === 'awards' ? 'awards'
     : ['ready', 'voting', 'closed'].includes(state.phase) && p ? state.phase
     : 'idle';
   stage.dataset.phase = phase;
 
-  $('me').textContent = user?.name || '';
-  $('logout').hidden = !user;
+  $('me').textContent = profile ? `${profile.sid} ${profile.name}` : '';
+  $('logout').hidden = !profile;
   if (p) {
     const nameEl = $('perf-name');
     nameEl.textContent = p.name;
@@ -97,12 +106,16 @@ function render() {
 
 function msgFor(phase) {
   if (phase === 'login') {
-    const google = CONFIG.voterLogin === 'google';
     return `      <h1>${esc(CONFIG.eventTitle)}</h1>
       <p class="sub">${esc(CONFIG.eventSubtitle)}</p>
-      ${IN_APP ? `<div class="warn">你正在 App 內建的瀏覽器裡，Google 登入可能會失敗。請點右上角選單，選「用瀏覽器開啟」（Safari 或 Chrome）。</div>` : ''}
-      <button class="btn btn-primary btn-lg" data-act="login">${google ? '使用 Google 帳號登入' : '開始評分'}</button>
-      ${google ? '<p class="hint">登入只用來確認每人對每位表演者只評一次，不會公開你的帳號。</p>' : ''}`;
+      ${removed ? '<div class="warn">你已被移出評分名單，評分也一併刪除。如有疑問請找工作人員。</div>' : ''}
+      <form class="login-form" id="login-form" novalidate>
+        <input class="input" id="login-sid" placeholder="學號" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next">
+        <input class="input" id="login-name" placeholder="姓名" maxlength="20" autocomplete="name" enterkeyhint="go">
+        <button class="btn btn-primary btn-lg btn-block" type="submit" id="login-btn">開始評分</button>
+        <p class="status err" id="login-err"></p>
+      </form>
+      <p class="hint">學號只用來確認每人對每位表演者只評一次。</p>`;
   }
   if (phase === 'idle') return `<h2>等待下一位表演者</h2><p class="muted">表演者上台時畫面會自動切換</p>`;
   if (phase === 'awards') return `<h2>頒獎典禮進行中</h2><p class="muted">請看大螢幕</p>`;
@@ -234,17 +247,43 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const act = b.dataset.act;
   try {
-    if (act === 'login') {
-      b.disabled = true;
-      await (CONFIG.voterLogin === 'google' ? store.signInGoogle() : store.signInAnon());
-    } else if (act === 'logout') {
-      if (confirmTap(b, '再按一次登出')) await store.signOut();
+    if (act === 'logout') {
+      if (!confirmTap(b, '再按一次登出')) return;
+      // 只放掉學號，手機本身的匿名身分留著：同一支手機重新登入後，已送出的評分還在、也不能多評一次
+      selfLogout = true;
+      await store.update('', { [`sids/${profile.sid}`]: null, [`voters/${user.uid}`]: null });
     } else if (act === 'submit') {
       await submitVote();
     }
   } catch (err) {
     b.disabled = false;
     toast(errorText(err), 4000);
+  }
+});
+
+// ---------------- 學號＋姓名登入 ----------------
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'login-form') return;
+  e.preventDefault();
+  const sid = $('login-sid').value.trim().toUpperCase();
+  const name = $('login-name').value.trim().replace(/\s+/g, ' ');
+  const err = $('login-err'), btn = $('login-btn');
+  err.textContent = '';
+  if (!CONFIG.studentIdPattern.test(sid)) { err.textContent = '學號格式不對（英文字母和數字 4～12 碼）'; $('login-sid').focus(); return; }
+  if (!name) { err.textContent = '請輸入姓名'; $('login-name').focus(); return; }
+  btn.disabled = true; btn.textContent = '登入中…';
+  try {
+    if (!store.uid()) await store.signInAnon();
+    const uid = store.uid();
+    const owner = await store.get(`sids/${sid}`);
+    if (owner && owner !== uid) throw new Error('SID_TAKEN');
+    await store.update('', { [`sids/${sid}`]: uid, [`voters/${uid}`]: { sid, name: name.slice(0, 20), ts: store.now() } });
+  } catch (x) {
+    const taken = String(x?.message) === 'SID_TAKEN';
+    err.textContent = taken ? '這個學號已經在另一支手機登入。請用原本的手機，或請工作人員在控制台把它移除後再登入。'
+      : /admin-restricted|operation-not-allowed/i.test(String(x?.code || x?.message)) ? '系統尚未開放登入，請通知工作人員（Firebase 匿名登入未啟用）'
+      : '登入失敗：' + errorText(x);
+    btn.disabled = false; btn.textContent = '開始評分';
   }
 });
 
