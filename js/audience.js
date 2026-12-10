@@ -80,7 +80,10 @@ function render() {
   $('me').textContent = user?.name || '';
   $('logout').hidden = !user;
   if (p) {
-    $('perf-name').textContent = p.name;
+    const nameEl = $('perf-name');
+    nameEl.textContent = p.name;
+    // 字數給 CSS 算縮字用：全形字算 1，半形英數算 0.6
+    nameEl.style.setProperty('--chars', [...(p.name || ' ')].reduce((n, ch) => n + (/[\x20-\x7e]/.test(ch) ? 0.6 : 1), 0));
     $('perf-song').textContent = p.song ? `《${p.song}》` : '';
   }
 

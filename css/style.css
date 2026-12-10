@@ -115,11 +115,15 @@ html:has(.page-audience) { background: var(--velvet); overscroll-behavior-y: non
   text-align: center; opacity: 0; pointer-events: none;
   transition: top 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.85s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.5s;
 }
+/* 名字一律不換行（雙人組「甲、乙」也一樣），太寬就縮字。
+   --chars 由 audience.js 依名字字數算好（全形字 1、半形 0.6），
+   --fit-w 是一個字最多能多寬：名字可用寬度 ÷ 字數 ÷ 1.1（含字距 0.06em 與一點餘裕）。 */
 .perf-name {
-  font-family: var(--display); font-weight: 700; font-size: clamp(2.6rem, 13vw, 3.8rem); line-height: 1.2;
+  --fit-w: calc((min(100vw, 560px) - 40px) / var(--chars, 1) / 1.1);
+  font-family: var(--display); font-weight: 700; font-size: min(clamp(2.6rem, 13vw, 3.8rem), var(--fit-w)); line-height: 1.2;
   color: var(--candle); letter-spacing: 0.06em;
   transition: font-size 0.85s cubic-bezier(0.2, 0.8, 0.2, 1);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .perf-song { font-family: var(--display); color: var(--wick); font-size: 1.25rem; margin-top: 10px; letter-spacing: 0.04em; transition: font-size 0.85s, margin 0.85s; }
 .perf-hint { color: var(--smoke); font-size: 0.85rem; letter-spacing: 0.3em; margin-top: 40px; transition: opacity 0.4s; animation: breathe 2.6s ease-in-out infinite; }
@@ -131,7 +135,7 @@ html:has(.page-audience) { background: var(--velvet); overscroll-behavior-y: non
 .aud-stage[data-phase='voting'] .perf,
 .aud-stage[data-phase='closed'] .perf { top: 40px; transform: translateY(0); }
 .aud-stage[data-phase='voting'] .perf-name,
-.aud-stage[data-phase='closed'] .perf-name { font-size: 1.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aud-stage[data-phase='closed'] .perf-name { font-size: min(1.9rem, var(--fit-w)); }
 .aud-stage[data-phase='voting'] .perf-song,
 .aud-stage[data-phase='closed'] .perf-song { font-size: 1rem; margin-top: 0; }
 .aud-stage:not([data-phase='ready']) .perf-hint { animation: none; opacity: 0; }
