@@ -42,8 +42,11 @@ p { margin: 0; }
 .hint { color: var(--smoke); font-size: 0.85rem; }
 .loading { padding: 40vh 16px 0; text-align: center; color: var(--smoke); }
 :focus-visible { outline: 2px solid var(--frost); outline-offset: 2px; }
+/* 電腦或手機開了「減少動態效果」時，手機頁面的動畫縮到幾乎沒有。
+   投影畫面例外：燈光、名字浮現、信封揭曉都是表演的一部分，
+   投影電腦的系統設定不該讓整場的過渡動畫消失。 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  body:not(.page-screen) *, body:not(.page-screen) *::before, body:not(.page-screen) *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* ---------- 按鈕 ---------- */
@@ -464,7 +467,6 @@ body.award-on { overflow: hidden; }
   18% { text-shadow: 0 0 10px rgba(239, 228, 210, 0.15); }
   26% { text-shadow: 0 0 26px rgba(239, 228, 210, 0.32); color: var(--candle); }
 }
-@media (prefers-reduced-motion: reduce) { .sc-awards.suspense .aw-title { animation: none; } }
 .sound-hint {
   position: fixed; right: 18px; bottom: 64px; z-index: 30; cursor: pointer;
   background: rgba(32, 23, 25, 0.85); color: var(--wick); border: 1px solid var(--seam); border-radius: 99px;
