@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { createStore } from './store.js';
 import { preloadSound, unlockSound, setSoundScene, soundReady, onSoundState } from './sound.js';
-import { esc, sortedPerformers, summarize, ranking, awardList, awardRows, audienceUrl, errorText, AWARD_START, REVEAL_MS } from './util.js';
+import { esc, sortedPerformers, summarize, awardList, awardRows, winnerTitle, audienceUrl, errorText, AWARD_START, REVEAL_MS } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -156,12 +156,19 @@ function render() {
   // 頒獎音樂。等待揭曉時加上心跳聲：
   //  拆開第一個信封、按下「開始頒發下一個獎項」、或下一張卡準備好要翻時開始；
   //  名字一出來就停，直到主持人手機換到下一張卡
-  const data = ph === 'awards' ? awardList(ranking(summarize(list(), votes))) : null;
-  if (ph === 'awards' && key[0] !== 'aw-title') key.push(data.map((d) => d.winners.map((w) => w.id + w.name + w.song)));
+  const data = ph === 'awards' ? awardList(summarize(list(), votes)) : null;
+  if (ph === 'awards' && key[0] !== 'aw-title') key.push(data.map((d) => d.winners.map((w) => w.id + w.name + w.song + (w.award || ''))));
   let waiting = false;
   if (ph === 'awards' && !a.summary && (a.opened || a.env > 0)) {
     const total = data[a.env]?.winners.length || 0;
     waiting = a.shown < total && !a.justRevealed;
+  }
+  // 參加獎一次只顯示一組：等待時是獎項名稱，揭曉後換成那一組的標頭和名字
+  let restIdx = -1;
+  if (env >= 0 && data[env]?.rest) {
+    const shown = a.opened ? Math.min(a.shown, data[env].winners.length) : 0;
+    restIdx = waiting || !shown ? -1 : shown - 1;
+    key.push(restIdx);
   }
   setSoundScene(ph !== 'awards' ? 'off' : waiting ? 'heart' : 'music');
   syncHint();
@@ -170,7 +177,10 @@ function render() {
   const fresh = key !== viewKey;
   viewKey = key;
   if (ph === 'awards') {
-    if (env >= 0) {
+    if (env >= 0 && data[env].rest) {
+      if (fresh) buildRest(data[env], restIdx);
+      view.querySelector('.sc-awards')?.classList.toggle('suspense', waiting);
+    } else if (env >= 0) {
       const shown = a.opened ? a.shown : 0;
       if (fresh) buildAward(data[env]);
       updateSlots(data[env], shown, waiting, !fresh);
@@ -209,9 +219,29 @@ function renderAwardTitle() {
 function renderSummary(data) {
   light('on');
   const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => ({ d, w })));
+  // 人多（加上參加獎）時排成兩欄，從左欄往下讀
+  const cols = rows.length > 7 ? 2 : 1;
+  const perCol = Math.ceil(rows.length / cols);
+  const step = rows.length > 7 ? 0.1 : 0.18;
   swapView(`<div class="sc-awards"><div class="aw-title" style="font-size:clamp(36px,4.4vw,90px)">恭喜所有得獎者</div>
-    <div class="aw-summary">${rows.map(({ d, w }, i) => `<div class="row" style="animation-delay:${0.3 + i * 0.18}s">
-      <span class="lv">${esc(d.title)}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`);
+    <div class="aw-summary ${cols > 1 ? 'cols' : ''}" style="--rows:${perCol}">${rows.map(({ d, w }, i) => `<div class="row" style="animation-delay:${0.3 + i * step}s">
+      <span class="lv">${esc(winnerTitle(d, w))}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`);
+}
+
+// 參加獎：i < 0 是等待揭曉（獎項名稱置中），否則顯示第 i 組的標頭和名字
+function buildRest(d, i) {
+  light('on');
+  if (i < 0 || !d.winners[i]) {
+    awardOnScreen = null;
+    swapView(`<div class="sc-awards"><div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div></div>`);
+    return;
+  }
+  const w = d.winners[i];
+  awardOnScreen = { winners: [w] };
+  swapView(`<div class="sc-awards aw-rest"><div class="aw-prize">${esc(d.prize)}</div><div class="aw-title">${esc(w.award)}</div>
+    <div class="aw-names single on"><div class="aw-row on"><div class="aw-slot on"><div class="aw-name reveal">${nameHtml(w)}</div></div></div></div></div>`);
+  fitAwardNames();
+  swell();
 }
 
 // 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者

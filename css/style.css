@@ -232,6 +232,12 @@ html:has(.page-audience) { background: var(--velvet); overscroll-behavior-y: non
 
 .editor-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
 .editor-row .ops { display: flex; gap: 4px; }
+.editor-row { row-gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--seam); }
+.editor-sub { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.editor-row .ops { grid-column: 3; grid-row: 1 / 3; align-self: start; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--smoke); white-space: nowrap; }
+.check input { width: 18px; height: 18px; accent-color: var(--brick); }
+.rank tr.norank td { color: var(--smoke); }
 .editor-row .input { padding: 8px 10px; }
 
 table.rank { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -362,6 +368,11 @@ body.dim .spot { opacity: 0.4; }
 .aw-name .sg { font-family: var(--display); color: var(--wick); opacity: 0.7; font-size: clamp(16px, 1.7vw, 34px); margin-top: 1vh; letter-spacing: 0.08em; white-space: nowrap; }
 .aw-name.reveal .nm { animation: nameReveal 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both; }
 .aw-name.reveal .sg { animation: nameReveal 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.55s both; }
+/* 參加獎：上方小字「學唱獎」，標頭（例如「耀眼星光獎」）在中間，名字在下面；整個畫面淡入後名字才浮現 */
+.aw-rest .aw-prize { letter-spacing: 0.4em; padding-left: 0.4em; }
+.aw-rest .aw-title { color: var(--candle); }
+.aw-rest .aw-name.reveal .nm { animation-delay: 0.55s; }
+.aw-rest .aw-name.reveal .sg { animation-delay: 1s; }
 @keyframes nameReveal {
   from { opacity: 0; filter: blur(16px); transform: translateY(2.4vh) scale(0.97); }
   55% { opacity: 1; }
@@ -374,6 +385,9 @@ body.dim .spot { opacity: 0.4; }
 .aw-summary { display: grid; width: min(1000px, 70vw); margin-top: 2vh; }
 .aw-summary .row { display: grid; grid-template-columns: 13vw 1fr; align-items: baseline; text-align: left; padding: 1.5vh 0; border-bottom: 1px solid rgba(239, 228, 210, 0.1); animation: nameIn 1s ease-out both; }
 .aw-summary .row .lv { color: var(--smoke); font-size: clamp(16px, 1.6vw, 32px); letter-spacing: 0.12em; }
+.aw-summary.cols { width: min(1500px, 86vw); grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column; column-gap: 5vw; }
+.aw-summary.cols .row { grid-template-columns: 11vw 1fr; padding: 1.1vh 0; }
+.aw-summary.cols .row .nm { font-size: clamp(20px, 2.3vw, 48px); }
 .aw-summary .row .nm { font-family: var(--display); font-weight: 700; font-size: clamp(24px, 2.8vw, 58px); color: var(--candle); letter-spacing: 0.06em; white-space: nowrap; }
 .aw-name.waiting .nm { color: rgba(239, 228, 210, 0.1); text-shadow: none; }
 
@@ -442,6 +456,7 @@ body.award-on { overflow: hidden; }
 .wcard-back b { font-family: var(--display); font-size: 1.7rem; letter-spacing: 0.34em; padding-left: 0.34em; }
 .wcard-back small { color: var(--smoke); font-size: 0.85rem; }
 .wcard-face { transform: rotateY(180deg); background: linear-gradient(172deg, #efe4d2, #ded1ba); color: #2b1d20; box-shadow: inset 0 0 0 9px #efe4d2, inset 0 0 0 10px #b8a88e; }
+.wcard-face .lb { font-family: var(--display); font-weight: 700; color: #8a5a3c; font-size: 1.05rem; letter-spacing: 0.24em; padding-left: 0.24em; white-space: nowrap; margin-bottom: 2px; }
 .wcard-face .nm { font-family: var(--display); font-weight: 700; font-size: clamp(2.2rem, 11vw, 3.1rem); letter-spacing: 0.08em; line-height: 1.15; white-space: nowrap; }
 .wcard-face .sg { font-family: var(--display); color: #6d5c57; font-size: 1.05rem; white-space: nowrap; }
 .wcard.enter { animation: cardRise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -465,7 +480,7 @@ body.award-on { overflow: hidden; }
 .countdown::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--velvet); }
 .countdown b { position: relative; font-size: 2.1rem; font-weight: 300; font-variant-numeric: tabular-nums; }
 .countdown.done { visibility: hidden; }
-.am-summary { display: grid; gap: 4px; width: min(86vw, 380px); }
+.am-summary { display: grid; gap: 4px; width: min(86vw, 380px); max-height: 62vh; overflow-y: auto; }
 .am-summary div { display: flex; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--seam); }
 .am-summary span { color: var(--smoke); }
 .am-summary b { font-family: var(--display); font-size: 1.15rem; white-space: nowrap; }

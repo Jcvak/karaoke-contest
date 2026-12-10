@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { createStore } from './store.js';
 import { SEAL_SVG } from './seal.js';
-import { esc, sortedPerformers, summarize, ranking, awardList, fmt, PHASE_LABEL, audienceUrl, toast, errorText, AWARD_START, REVEAL_MS, confirmTap, restoreArmed, fitLine } from './util.js';
+import { esc, sortedPerformers, summarize, ranking, awardList, fmt, PHASE_LABEL, audienceUrl, toast, errorText, AWARD_START, REVEAL_MS, confirmTap, restoreArmed, fitLine, winnerTitle } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const C = CONFIG.criteria;
@@ -96,7 +96,7 @@ const awardState = () => ({ ...AWARD_START, ...(state.award || {}) });
 function renderAwards() {
   const ph = state.phase;
   const ranked = ranking(stats());
-  const aw = awardList(ranked);
+  const aw = awardList(stats());
   const needed = Math.max(...A.flatMap((a) => a.ranks));
   const tieWarn = ranked.filter((r) => r.rank <= needed + 1 && r.tied);
   let body;
@@ -139,7 +139,7 @@ function renderAwardMode() {
   holdWake();
 
   const a = awardState();
-  const data = awardList(ranking(stats()));
+  const data = awardList(stats());
   const sig = JSON.stringify(data.map((d) => d.winners.map((w) => w.id)));
   const key = JSON.stringify([a, sig]);
   if (key === amKey) return;
@@ -233,7 +233,7 @@ function cardsView(d, a, prev) {
   if (a.shown >= n) {
     const last = d.winners[n - 1];
     return `${head}${n > 1 ? list : ''}
-      ${winnerCard(last, { flipped: true, disabled: true })}
+      ${winnerCard(last, { flipped: true, disabled: true, label: d.rest ? last.award : '' })}
       <p class="am-hint ok swap">${n > 1 ? '全部揭曉完畢' : '已顯示在大螢幕'}</p>${nextBtn}`;
   }
   const w = d.winners[a.shown];
@@ -241,23 +241,23 @@ function cardsView(d, a, prev) {
   // 剛拆信封或剛換下一張時，卡片從下方升起
   const enter = !prev || !prev.opened || prev.env !== a.env || prev.shown !== a.shown;
   return `${head}${n > 1 ? list : ''}
-    ${winnerCard(w, { flipped: a.revealing, disabled: a.revealing, deck: remaining, enter: enter && !a.revealing })}
+    ${winnerCard(w, { flipped: a.revealing, disabled: a.revealing, deck: remaining, enter: enter && !a.revealing, label: d.rest ? w.award : '' })}
     <div class="countdown ${a.revealing ? '' : 'done'}" id="cd" ${REVEAL_MS ? '' : 'style="display:none"'}><b id="cd-n">${REVEAL_MS / 1000}</b></div>
     <p class="am-hint ${a.revealing ? 'live' : ''}" id="am-hint">${a.revealing ? (REVEAL_MS ? '請唸出得獎者名字' : '已顯示在大螢幕，請唸出得獎者名字') : n > 1 ? `點一下翻開第 ${a.shown + 1} 張，共 ${n} 張` : '點一下翻開得獎卡'}</p>`;
 }
 
-function winnerCard(w, { flipped = false, disabled = false, deck = 0, enter = false } = {}) {
+function winnerCard(w, { flipped = false, disabled = false, deck = 0, enter = false, label = '' } = {}) {
   return `<button class="wcard ${flipped ? 'flipped' : ''} ${enter ? 'enter' : ''}" data-act="card-flip" ${disabled ? 'disabled' : ''} aria-label="翻開得獎卡">
       ${deck >= 2 ? '<div class="deck d2"></div>' : ''}${deck >= 1 ? '<div class="deck"></div>' : ''}
       <div class="wcard-inner">
         <div class="wcard-side wcard-back"><b>得獎者</b><small>點一下翻開</small></div>
-        <div class="wcard-side wcard-face"><div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}</div>
+        <div class="wcard-side wcard-face">${label ? `<div class="lb">${esc(label)}</div>` : ''}<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}</div>
       </div>
     </button>`;
 }
 
 function summaryView(data) {
-  const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => `<div><span>${esc(d.title)}</span><b>${esc(w.name)}</b></div>`));
+  const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => `<div><span>${esc(winnerTitle(d, w))}</span><b>${esc(w.name)}</b></div>`));
   return `<div class="am-title">頒獎完成</div>
     <div class="am-summary">${rows.join('')}</div>
     <p class="am-hint">大螢幕正在顯示得獎總覽</p>`;
@@ -284,7 +284,7 @@ function startTicker(a) {
       const now = awardState();
       if (now.env !== a.env || now.shown !== a.shown || !now.revealing) return; // 期間被重設或換獎項
       // 後面還有卡：這張先往上滑走，下一張再從下方升起
-      const total = awardList(ranking(stats()))[a.env]?.winners.length || 0;
+      const total = awardList(stats())[a.env]?.winners.length || 0;
       const card = $('award-mode').querySelector('.wcard');
       if (a.shown + 1 < total && card) { card.classList.add('leave'); await wait(450); }
       store.update('state', { 'award/shown': a.shown + 1, 'award/revealing': false }).catch((e) => toast(errorText(e), 4000));
@@ -307,6 +307,7 @@ function renderList() {
     <li class="${p.id === state.current ? 'cur' : ''}">
       <span class="no">${i + 1}</span>
       <div><div class="nm">${esc(p.name)}</div><div class="sg">${p.song ? '《' + esc(p.song) + '》' : ''}</div>
+        ${p.award || p.noRank ? `<div class="sc">${p.award ? `參加獎標頭：${esc(p.award)}` : ''}${p.noRank ? `${p.award ? '，' : ''}不參加排名` : ''}</div>` : ''}
         <div class="sc">${p.n ? `${p.n} 人評分，平均 ${fmt(p.avg)} 分` : '尚無評分'}</div></div>
       <button class="btn btn-sm ${onStage ? '' : 'btn-primary'}" data-act="stage" data-id="${p.id}" ${onStage ? 'disabled' : ''}>
         ${onStage ? (state.phase === 'voting' ? '評分中' : '台上') : '上台'}</button>
@@ -321,6 +322,10 @@ function renderEditor() {
     <div class="editor-row">
       <input class="input" data-field="name" data-i="${i}" value="${esc(r.name)}" placeholder="名字">
       <input class="input" data-field="song" data-i="${i}" value="${esc(r.song || '')}" placeholder="歌名">
+      <div class="editor-sub">
+        <input class="input" data-field="award" data-i="${i}" value="${esc(r.award || '')}" placeholder="參加獎標頭，例如：耀眼星光獎">
+        <label class="check"><input type="checkbox" data-field="noRank" data-i="${i}" ${r.noRank ? 'checked' : ''}>不參加排名</label>
+      </div>
       <div class="ops">
         <button class="btn btn-sm" data-act="row-up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="btn btn-sm" data-act="row-down" data-i="${i}" ${i === editing.length - 1 ? 'disabled' : ''}>↓</button>
@@ -331,7 +336,7 @@ function renderEditor() {
     ${rows || '<p class="muted" style="margin-bottom:8px">目前沒有表演者</p>'}
     <button class="btn btn-sm" data-act="row-add" style="margin:4px 0 14px">＋ 新增一位</button>
     <details style="margin-bottom:14px"><summary class="hint">一次貼上整份名單</summary>
-      <textarea class="input" id="bulk" rows="5" style="margin-top:8px" placeholder="一行一位，格式：名字 / 歌名&#10;王小明 / 小幸運&#10;陳小華 / 告白氣球"></textarea>
+      <textarea class="input" id="bulk" rows="5" style="margin-top:8px" placeholder="一行一位，格式：名字 / 歌名 / 參加獎標頭&#10;王小明 / 小幸運 / 耀眼星光獎&#10;陳小華 / 告白氣球"></textarea>
       <button class="btn btn-sm" data-act="bulk-add" style="margin-top:6px">加到名單最後</button>
     </details>
     <div class="ctrl">
@@ -396,6 +401,8 @@ function renderRank() {
     ${ranked.length ? `<table class="rank"><thead><tr><th>#</th><th>表演者</th>${C.map((c) => `<th class="num">${esc(c.label.slice(0, 4))}</th>`).join('')}<th class="num">總分</th><th class="num">人數</th></tr></thead><tbody>
       ${ranked.map((r) => `<tr class="${awardRank.has(r.rank) ? 'award' : ''}"><td>${r.rank}</td><td>${esc(r.name)} ${r.tied ? '<span class="tie">同分</span>' : ''}</td>
         ${C.map((c) => `<td class="num">${fmt(r.byCrit[c.key], 1)}</td>`).join('')}<td class="num"><b>${fmt(r.avg)}</b></td><td class="num">${r.n}</td></tr>`).join('')}
+      ${stats().filter((r) => r.noRank).map((r) => `<tr class="norank"><td>—</td><td>${esc(r.name)} <span class="hint">不參加排名</span></td>
+        ${C.map((c) => `<td class="num">${fmt(r.byCrit[c.key], 1)}</td>`).join('')}<td class="num">${fmt(r.avg)}</td><td class="num">${r.n}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">還沒有任何評分</p>'}
     <p class="hint" style="margin-top:8px">總分 = ${C.map((c) => `${esc(c.label)} × ${c.weight}%`).join(' ＋ ')}，取所有評分者的平均。</p>`;
 }
@@ -421,7 +428,7 @@ const setState = (patch) => store.update('state', { ...patch, updatedAt: store.n
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'voter-filter') { voterFilter = t.value; renderVoters(); return; }
-  if (editing && t.dataset.field) editing[Number(t.dataset.i)][t.dataset.field] = t.value;
+  if (editing && t.dataset.field) editing[Number(t.dataset.i)][t.dataset.field] = t.type === 'checkbox' ? t.checked : t.value;
 });
 
 document.addEventListener('click', async (e) => {
@@ -495,7 +502,7 @@ document.addEventListener('click', async (e) => {
         await setState({ phase: 'idle' });
         break;
 
-      case 'edit': editing = list().map((p) => ({ id: p.id, name: p.name, song: p.song || '' })); renderEditor(); break;
+      case 'edit': editing = list().map((p) => ({ id: p.id, name: p.name, song: p.song || '', award: p.award || '', noRank: !!p.noRank })); renderEditor(); break;
       case 'row-up': [editing[i - 1], editing[i]] = [editing[i], editing[i - 1]]; renderEditor(); break;
       case 'row-down': [editing[i + 1], editing[i]] = [editing[i], editing[i + 1]]; renderEditor(); break;
       case 'row-del': {
@@ -504,12 +511,13 @@ document.addEventListener('click', async (e) => {
         if (n && !confirmTap(b, '再按一次刪除', `${r.name} 已經有 ${n} 筆評分`)) return;
         editing.splice(i, 1); renderEditor(); break;
       }
-      case 'row-add': editing.push({ name: '', song: '' }); renderEditor(); $('list').querySelectorAll('[data-field="name"]').forEach((el, k, all) => { if (k === all.length - 1) el.focus(); }); break;
+      case 'row-add': editing.push({ name: '', song: '', award: '', noRank: false }); renderEditor(); $('list').querySelectorAll('[data-field="name"]').forEach((el, k, all) => { if (k === all.length - 1) el.focus(); }); break;
       case 'bulk-add': {
         const lines = $('bulk').value.split('\n').map((l) => l.trim()).filter(Boolean);
         for (const l of lines) {
           const [name, ...rest] = l.split(/\s*[\/｜|\t]\s*/);
-          editing.push({ name: name.trim(), song: rest.join(' / ').trim() });
+          const [song = '', award = ''] = rest;
+          editing.push({ name: name.trim(), song: song.trim(), award: award.trim(), noRank: false });
         }
         renderEditor(); break;
       }
@@ -520,6 +528,8 @@ document.addEventListener('click', async (e) => {
         rows.forEach((r, k) => {
           const pid = r.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           obj[pid] = { name: r.name.trim().slice(0, 30), song: (r.song || '').trim().slice(0, 50), order: k + 1 };
+          if ((r.award || '').trim()) obj[pid].award = r.award.trim().slice(0, 20);
+          if (r.noRank) obj[pid].noRank = true;
         });
         await store.set('performers', obj);
         editing = null; renderAll(); toast('名單已儲存');
@@ -565,6 +575,7 @@ function exportCsv() {
   rows.push([]);
   rows.push(['名次', '表演者', '評分人數', '平均總分']);
   for (const r of ranking(st)) rows.push([r.rank, r.name, r.n, r.avg.toFixed(2)]);
+  for (const r of st.filter((x) => x.noRank)) rows.push(['不參加排名', r.name, r.n, r.avg == null ? '' : r.avg.toFixed(2)]);
   const csv = '﻿' + rows.map((r) => r.map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

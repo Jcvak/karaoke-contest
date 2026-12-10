@@ -30,9 +30,10 @@ export function summarize(performers, votes) {
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // 排名：平均加權分高者勝；同分時比「歌唱表現」平均，再同分比評分人數
+// noRank 的表演者（例如還沒入學的學妹單獨表演）不參加排名，一定拿參加獎
 export function ranking(summary) {
   const r = summary
-    .filter((s) => s.n > 0)
+    .filter((s) => s.n > 0 && !s.noRank)
     .sort((a, b) => r2(b.avg) - r2(a.avg) || (b.byCrit.singing ?? 0) - (a.byCrit.singing ?? 0) || b.n - a.n);
   r.forEach((s, i) => {
     s.rank = i + 1;
@@ -52,9 +53,23 @@ export const AWARD_START = { env: 0, opened: false, shown: 0, revealing: false, 
 // 翻開得獎卡後，名字過多久出現在大螢幕（毫秒）。0 = 翻開當下立刻顯示，主持人手機不顯示倒數
 export const REVEAL_MS = 0;
 
-export function awardList(ranked) {
-  return CONFIG.awards.map((a) => ({ ...a, winners: a.ranks.map((n) => ranked[n - 1]).filter(Boolean) }));
+// 每個獎項的得獎者。傳入 summarize() 的結果（照表演順序）。
+// 名次獎項照排名；rest 獎項（參加獎）是其餘每一組，照表演順序，獎項名稱用各自的標頭
+export function awardList(summary) {
+  const ranked = ranking(summary);
+  const placed = new Set();
+  const list = CONFIG.awards.map((a) => {
+    const winners = a.rest ? [] : a.ranks.map((n) => ranked[n - 1]).filter(Boolean);
+    winners.forEach((w) => placed.add(w.id));
+    return { ...a, winners };
+  });
+  const rest = summary.filter((p) => !placed.has(p.id)).map((p) => ({ ...p, award: (p.award || '').trim() || CONFIG.awards.find((a) => a.rest)?.title || '' }));
+  list.forEach((a) => { if (a.rest) a.winners = rest; });
+  return list;
 }
+
+// 得獎者在這個獎項的名稱：參加獎用各自的標頭，其他用獎項名稱
+export const winnerTitle = (d, w) => (d.rest ? w.award : d.title);
 
 // 雙人組的名字寫成「甲、乙」
 export const isDuo = (name) => /[、，,&＆+／/]/.test(name || '');

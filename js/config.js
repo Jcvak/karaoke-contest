@@ -27,8 +27,11 @@ export const CONFIG = {
     { key: 'singing', label: '歌唱表現',           desc: '音準、節奏及整體聽覺效果',   weight: 80, min: 1, max: 100 },
   ],
 
-  // 獎項：依照陣列順序揭曉（先入圍獎，最後第一名）。ranks 是名次。
+  // 獎項：依照陣列順序揭曉（先參加獎、入圍獎，最後第一名）。ranks 是名次。
+  // rest: true 的獎項頒給「沒拿到其他獎項」的每一組（包含不參加排名的），照表演順序；
+  //   每一組在這個獎項用自己的標頭（表演者資料的 award 欄位，例如「耀眼星光獎」），prize 是標頭上方的小字。
   awards: [
+    { title: '參加獎', rest: true, ranks: [], prize: '學唱獎' },
     { title: '入圍獎', ranks: [4, 5, 6], prize: '各 500 元獎金＋獎狀' },
     { title: '第三名', ranks: [3],       prize: '1,000 元獎金＋獎狀' },
     { title: '第二名', ranks: [2],       prize: '1,500 元獎金＋獎狀' },
