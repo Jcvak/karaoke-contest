@@ -48,7 +48,7 @@ function enter() {
   store.on('state', (s) => { state = s || { phase: 'idle' }; render(); });
   store.on('performers', (p) => { performers = p || {}; render(); });
   // 票數只在頒獎時用來算名次（重新整理頁面時票數可能比狀態晚到，要補畫一次）
-  store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') { viewKey = ''; render(); } });
+  store.on('votes', (v) => { votes = v || {}; if (state.phase === 'awards') render(); });
 }
 
 function showGate() {
@@ -94,9 +94,29 @@ const list = () => sortedPerformers(performers);
 
 // 聚光燈：換畫面時重新「開燈」
 function light(mode) {
+  const wasLit = document.body.classList.contains('lit');
   document.body.classList.toggle('lit', mode === 'on');
   document.body.classList.toggle('dim', mode === 'dim');
-  if (mode === 'on') { spot.classList.remove('on'); void spot.offsetWidth; spot.classList.add('on'); }
+  // 從暗處開燈時才有「開燈閃爍」；已經亮著就維持，不再閃
+  if (mode === 'on' && !wasLit) { spot.classList.remove('on', 'swell'); void spot.offsetWidth; spot.classList.add('on'); }
+}
+// 揭曉時聚光燈柔和地亮一下（不會先變暗）
+function swell() {
+  spot.classList.remove('on', 'swell'); void spot.offsetWidth; spot.classList.add('swell');
+}
+
+// 換畫面：舊畫面留一個「影子」淡出，新畫面稍後淡入，不會瞬間切換
+function swapView(html) {
+  if (view.childElementCount) {
+    const ghost = view.cloneNode(true);
+    ghost.removeAttribute('id');
+    ghost.classList.add('stage-ghost');
+    ghost.setAttribute('aria-hidden', 'true');
+    view.after(ghost);
+    setTimeout(() => ghost.remove(), 900);
+  }
+  view.innerHTML = html;
+  view.firstElementChild?.classList.add('view-in');
 }
 
 // 主持人翻牌後，大螢幕自己也倒數（不必等手機回報，兩邊同時揭曉）
@@ -137,6 +157,7 @@ function render() {
   //  拆開第一個信封、按下「開始頒發下一個獎項」、或下一張卡準備好要翻時開始；
   //  名字一出來就停，直到主持人手機換到下一張卡
   const data = ph === 'awards' ? awardList(ranking(summarize(list(), votes))) : null;
+  if (ph === 'awards' && key[0] !== 'aw-title') key.push(data.map((d) => d.winners.map((w) => w.id + w.name + w.song)));
   let waiting = false;
   if (ph === 'awards' && !a.summary && (a.opened || a.env > 0)) {
     const total = data[a.env]?.winners.length || 0;
@@ -165,32 +186,32 @@ function render() {
 
 function renderIdle() {
   light('dim');
-  view.innerHTML = `<div class="sc-idle">
+  swapView(`<div class="sc-idle">
     <div class="qr-box">${qr(AUD)}</div>
     <div class="qr-cap">掃描 QR Code 加入評分</div>
     <div class="qr-url">${esc(AUD)}</div>
-  </div>`;
+  </div>`);
 }
 
 function renderPerformer(p) {
   light('on');
-  view.innerHTML = `<div>
+  swapView(`<div>
     <h1 class="sc-name">${esc(p.name)}</h1>
     ${p.song ? `<div class="sc-song">《${esc(p.song)}》</div>` : ''}
-  </div>`;
+  </div>`);
 }
 
 function renderAwardTitle() {
   light('on');
-  view.innerHTML = `<div class="sc-awards"><div class="aw-title">頒獎典禮</div></div>`;
+  swapView(`<div class="sc-awards"><div class="aw-title">頒獎典禮</div></div>`);
 }
 
 function renderSummary(data) {
   light('on');
   const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => ({ d, w })));
-  view.innerHTML = `<div class="sc-awards"><div class="aw-title" style="font-size:clamp(36px,4.4vw,90px)">恭喜所有得獎者</div>
+  swapView(`<div class="sc-awards"><div class="aw-title" style="font-size:clamp(36px,4.4vw,90px)">恭喜所有得獎者</div>
     <div class="aw-summary">${rows.map(({ d, w }, i) => `<div class="row" style="animation-delay:${0.3 + i * 0.18}s">
-      <span class="lv">${esc(d.title)}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`;
+      <span class="lv">${esc(d.title)}</span><span class="nm">${esc(w.name)}</span></div>`).join('')}</div></div>`);
 }
 
 // 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者
@@ -205,10 +226,10 @@ function buildAward(d) {
   light('on');
   const single = d.winners.length === 1;
   awardOnScreen = d;
-  view.innerHTML = `<div class="sc-awards">
+  swapView(`<div class="sc-awards">
     <div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div>
     ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
-  </div>`;
+  </div>`);
   fitAwardNames();
 }
 
@@ -262,7 +283,7 @@ function updateSlots(d, shown, revealing, animate) {
   }
   syncRows(names);
   if (!animate) return;
-  light('on');
+  swell();
   for (const el of movers) {
     const a = before.get(el), b = el.getBoundingClientRect();
     const dx = a.left - b.left, dy = a.top - b.top;

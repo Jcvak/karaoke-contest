@@ -121,7 +121,7 @@ function renderAwards() {
 }
 
 // ---------------- 頒獎模式（交給主持人的手機畫面） ----------------
-let amKey = '', amPrev = null, ticker = null, finishing = false, wakeLock = null;
+let amKey = '', amPrev = null, amSig = '', ticker = null, finishing = false, wakeLock = null;
 
 async function holdWake() {
   if (wakeLock || !('wakeLock' in navigator)) return;
@@ -140,22 +140,63 @@ function renderAwardMode() {
 
   const a = awardState();
   const data = awardList(ranking(stats()));
-  const key = JSON.stringify([a, data.map((d) => d.winners.map((w) => w.id))]);
+  const sig = JSON.stringify(data.map((d) => d.winners.map((w) => w.id)));
+  const key = JSON.stringify([a, sig]);
   if (key === amKey) return;
-  const prev = amPrev;
-  amKey = key; amPrev = a;
+  const prev = amPrev, prevSig = amSig;
+  amKey = key; amPrev = a; amSig = sig;
+
+  // 主持人剛翻開卡：只更新提示字，卡片留在原地把翻面動畫播完（整個重畫會讓卡片直接變成已翻開）
+  const card = box.querySelector('.wcard');
+  if (prev && sig === prevSig && card && !a.summary && a.opened && prev.opened && !prev.summary
+      && prev.env === a.env && prev.shown === a.shown && !prev.revealing && a.revealing) {
+    card.classList.add('flipped');
+    card.disabled = true;
+    setHint(REVEAL_MS ? '請唸出得獎者名字' : '已顯示在大螢幕，請唸出得獎者名字', 'live');
+    stopTicker();
+    startTicker(a);
+    return;
+  }
 
   let body;
   if (a.summary) body = summaryView(data);
   else if (!a.opened) body = envelopeView(data[a.env]);
   else body = cardsView(data[a.env], a, prev);
 
+  // 換到不同畫面（信封 → 得獎卡 → 下一個獎項的信封 → 總覽）時，新畫面淡入
+  const kind = (s) => (s.summary ? 'sum' : `${s.opened ? 'cards' : 'env'}${s.env}`);
+  const changed = !prev || kind(prev) !== kind(a);
+  // 最後一張翻完時卡片留在畫面上，記下位置，重畫後從原位置平滑移過去
+  const oldCard = card?.classList.contains('flipped') ? card.getBoundingClientRect() : null;
+
   box.innerHTML = `<div class="am-top"><span>頒獎模式</span><button class="btn btn-sm btn-ghost" data-act="aw-panel">回控制台</button></div>
-    <div class="am-body">${body}</div>`;
+    <div class="am-body ${changed ? 'am-in' : ''}">${body}</div>`;
   fitCardNames();
+
+  const newCard = box.querySelector('.wcard.flipped:not(.enter)');
+  if (!changed && oldCard && newCard) {
+    const r = newCard.getBoundingClientRect();
+    const dy = oldCard.top - r.top;
+    if (Math.abs(dy) > 1) {
+      newCard.style.transition = 'none';
+      newCard.style.transform = `translateY(${dy}px)`;
+      void newCard.offsetWidth;
+      newCard.style.transition = 'transform 0.6s cubic-bezier(0.3, 0, 0.2, 1)';
+      newCard.style.transform = '';
+    }
+  }
 
   stopTicker();
   if (a.revealing && !a.summary) startTicker(a);
+}
+
+function setHint(text, cls = '') {
+  const hint = $('am-hint');
+  if (!hint) return;
+  hint.textContent = text;
+  hint.className = `am-hint ${cls}`;
+  hint.style.animation = 'none'; void hint.offsetWidth; hint.style.animation = '';
+  hint.classList.add('swap');
 }
 
 // 得獎卡上的名字不換行（雙人組「甲、乙」也排在同一行），太長就縮小字
@@ -183,16 +224,17 @@ function cardsView(d, a, prev) {
   const n = d.winners.length;
   const head = `<div class="am-title">${esc(d.title)}</div><div class="am-prize">${esc(d.prize)}</div>`;
   const isLast = a.env >= A.length - 1;
-  const nextBtn = `<div class="am-actions"><button class="btn btn-primary btn-lg" data-act="env-next">${isLast ? '顯示得獎總覽' : `開始頒發${esc(A[a.env + 1].title)}`}</button></div>`;
+  const nextBtn = `<div class="am-actions swap"><button class="btn btn-primary btn-lg" data-act="env-next">${isLast ? '顯示得獎總覽' : `開始頒發${esc(A[a.env + 1].title)}`}</button></div>`;
   if (!n) return `${head}<p class="am-hint">這個獎項從缺</p>${nextBtn}`;
 
   const revealed = d.winners.slice(0, a.shown);
-  const list = `<div class="revealed-list">${revealed.map((w) => `<span>${esc(w.name)}</span>`).join('')}</div>`;
+  const fresh = prev && prev.opened && prev.env === a.env ? prev.shown : a.shown;
+  const list = `<div class="revealed-list">${revealed.map((w, i) => `<span class="${i >= fresh ? 'new' : ''}">${esc(w.name)}</span>`).join('')}</div>`;
   if (a.shown >= n) {
     const last = d.winners[n - 1];
     return `${head}${n > 1 ? list : ''}
       ${winnerCard(last, { flipped: true, disabled: true })}
-      <p class="am-hint ok">${n > 1 ? '全部揭曉完畢' : '已顯示在大螢幕'}</p>${nextBtn}`;
+      <p class="am-hint ok swap">${n > 1 ? '全部揭曉完畢' : '已顯示在大螢幕'}</p>${nextBtn}`;
   }
   const w = d.winners[a.shown];
   const remaining = n - a.shown - 1;
@@ -225,7 +267,7 @@ function startTicker(a) {
   finishing = false;
   const tick = () => {
     const left = a.revealAt - Date.now();
-    const n = $('cd-n'), cd = $('cd'), hint = $('am-hint');
+    const n = $('cd-n'), cd = $('cd');
     if (!n) return stopTicker();
     if (left > 0 && REVEAL_MS > 0) {
       n.textContent = Math.ceil(left / 1000);
@@ -236,10 +278,15 @@ function startTicker(a) {
     if (finishing) return;
     finishing = true;
     cd.classList.add('done');
-    hint.textContent = REVEAL_MS ? '已顯示在大螢幕' : '已顯示在大螢幕，請唸出得獎者名字';
-    hint.className = 'am-hint ok';
+    if (REVEAL_MS) setHint('已顯示在大螢幕', 'ok');
     // 名字留在卡上一下，讓主持人唸完、台下鼓掌，再換下一張（沒有倒數時留久一點）
-    setTimeout(() => {
+    setTimeout(async () => {
+      const now = awardState();
+      if (now.env !== a.env || now.shown !== a.shown || !now.revealing) return; // 期間被重設或換獎項
+      // 後面還有卡：這張先往上滑走，下一張再從下方升起
+      const total = awardList(ranking(stats()))[a.env]?.winners.length || 0;
+      const card = $('award-mode').querySelector('.wcard');
+      if (a.shown + 1 < total && card) { card.classList.add('leave'); await wait(450); }
       store.update('state', { 'award/shown': a.shown + 1, 'award/revealing': false }).catch((e) => toast(errorText(e), 4000));
     }, REVEAL_MS ? 1300 : 2500);
   };
@@ -426,8 +473,14 @@ document.addEventListener('click', async (e) => {
       }
       case 'env-next': {
         const a = awardState();
-        if (a.env >= A.length - 1) await store.update('state', { 'award/summary': true });
-        else await setState({ award: { ...AWARD_START, env: a.env + 1 } });
+        const body = $('award-mode').querySelector('.am-body');
+        b.disabled = true;
+        body?.classList.add('leaving');
+        await wait(400);
+        try {
+          if (a.env >= A.length - 1) await store.update('state', { 'award/summary': true });
+          else await setState({ award: { ...AWARD_START, env: a.env + 1 } });
+        } catch (x) { body?.classList.remove('leaving'); b.disabled = false; throw x; }
         break;
       }
       case 'aw-panel': showPanel = true; renderAll(); window.scrollTo(0, 0); break;
