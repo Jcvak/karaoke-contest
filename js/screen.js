@@ -248,7 +248,7 @@ function buildAward(d) {
   const single = d.winners.length === 1 && !d.rest;
   awardOnScreen = d;
   swapView(`<div class="sc-awards">
-    <div class="aw-title">${esc(d.title)}</div>${d.prize ? `<div class="aw-prize">${esc(d.prize)}</div>` : ''}
+    <div class="aw-title">${esc(d.title)}</div>
     ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''} ${d.rest ? 'rest' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
   </div>`);
   fitAwardNames();

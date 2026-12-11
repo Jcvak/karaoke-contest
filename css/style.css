@@ -348,7 +348,6 @@ body.dim .spot { opacity: 0.4; }
 
 .sc-awards { display: flex; flex-direction: column; align-items: center; gap: 2.6vh; width: 100%; }
 .aw-title { font-family: var(--display); font-weight: 700; font-size: clamp(40px, 5vw, 110px); color: var(--wick); letter-spacing: 0.3em; padding-left: 0.3em; animation: nameIn 1.2s ease-out both; }
-.aw-prize { font-size: clamp(16px, 1.6vw, 32px); color: var(--smoke); letter-spacing: 0.1em; }
 /* 得獎者分列排：入圍獎三位時上一下二。名字一律不換行，太寬時 JS 調整 --nm-scale 整體縮小 */
 .aw-names { display: none; flex-direction: column; align-items: center; gap: 4vh; margin-top: 3vh; --nm-scale: 1; }
 .aw-names.on { display: flex; }
