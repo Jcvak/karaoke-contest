@@ -212,7 +212,7 @@ function renderAwardTitle() {
 function renderSummary(data) {
   light('on');
   const rows = [...data].reverse().flatMap((d) => d.winners.map((w) => ({ d, w })));
-  // 人多（加上參加獎）時排成兩欄，從左欄往下讀
+  // 人多（加上學唱獎）時排成兩欄，從左欄往下讀
   const cols = rows.length > 7 ? 2 : 1;
   const perCol = Math.ceil(rows.length / cols);
   const step = rows.length > 7 ? 0.1 : 0.18;
@@ -224,13 +224,13 @@ function renderSummary(data) {
 // 一個獎項的畫面：一開始只有獎項名稱置中；每揭曉一位，名稱往上挪，讓出位置給得獎者
 // 得獎者的位置一開始就排好（入圍獎三位的上一下二），揭曉時名字出現在自己的位置
 let awardOnScreen = null;
-// 參加獎的每一組上方多一行自己的標頭（例如「耀眼星光獎」）
+// 學唱獎的每一組上方多一行自己的標頭（例如「耀眼星光獎」）
 const nameHtml = (w, d) => `${d?.rest ? `<div class="lb">${esc(w.award)}</div>` : ''}<div class="nm">${esc(w.name)}</div>${w.song ? `<div class="sg">《${esc(w.song)}》</div>` : ''}`;
 const rowsHtml = (d, fill) => (d.rest ? restRows(d.winners.length) : awardRows(d.winners)).map((r) => `<div class="aw-row">${r
   .map((i) => `<div class="aw-slot" data-i="${i}">${fill ? `<div class="aw-name">${nameHtml(d.winners[i], d)}</div>` : ''}</div>`)
   .join('')}</div>`).join('');
 
-// 參加獎人數多：每列最多 4 組，各列人數盡量平均、上面的列多一點（7 組 → 4＋3）
+// 學唱獎人數多：每列最多 4 組，各列人數盡量平均、上面的列多一點（7 組 → 4＋3）
 function restRows(n) {
   const rows = Math.ceil(n / 4) || 1;
   const out = [];
@@ -248,7 +248,7 @@ function buildAward(d) {
   const single = d.winners.length === 1 && !d.rest;
   awardOnScreen = d;
   swapView(`<div class="sc-awards">
-    <div class="aw-title">${esc(d.title)}</div><div class="aw-prize">${esc(d.prize)}</div>
+    <div class="aw-title">${esc(d.title)}</div>${d.prize ? `<div class="aw-prize">${esc(d.prize)}</div>` : ''}
     ${d.winners.length ? `<div class="aw-names ${single ? 'single' : ''} ${d.rest ? 'rest' : ''}">${rowsHtml(d, false)}</div>` : '<div class="aw-empty">從缺</div>'}
   </div>`);
   fitAwardNames();

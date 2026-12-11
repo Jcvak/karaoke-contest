@@ -30,7 +30,7 @@ export function summarize(performers, votes) {
 const r2 = (x) => Math.round(x * 100) / 100;
 
 // 排名：平均加權分高者勝；同分時比「歌唱表現」平均，再同分比評分人數
-// noRank 的表演者（例如還沒入學的學妹單獨表演）不參加排名，一定拿參加獎
+// noRank 的表演者（例如還沒入學的學妹單獨表演）不參加排名，一定拿學唱獎
 export function ranking(summary) {
   const r = summary
     .filter((s) => s.n > 0 && !s.noRank)
@@ -54,7 +54,7 @@ export const AWARD_START = { env: 0, opened: false, shown: 0, revealing: false, 
 export const REVEAL_MS = 0;
 
 // 每個獎項的得獎者。傳入 summarize() 的結果（照表演順序）。
-// 名次獎項照排名；rest 獎項（參加獎）是其餘每一組，照表演順序，獎項名稱用各自的標頭
+// 名次獎項照排名；rest 獎項（學唱獎）是其餘每一組，照表演順序，獎項名稱用各自的標頭
 export function awardList(summary) {
   const ranked = ranking(summary);
   const placed = new Set();
@@ -68,7 +68,7 @@ export function awardList(summary) {
   return list;
 }
 
-// 得獎者在這個獎項的名稱：參加獎用各自的標頭，其他用獎項名稱
+// 得獎者在這個獎項的名稱：學唱獎用各自的標頭，其他用獎項名稱
 export const winnerTitle = (d, w) => (d.rest ? w.award : d.title);
 
 // 雙人組的名字寫成「甲、乙」

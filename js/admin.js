@@ -225,7 +225,7 @@ function envelopeView(d) {
 
 function cardsView(d, a, prev) {
   const n = d.winners.length;
-  const head = `<div class="am-title">${esc(d.title)}</div><div class="am-prize">${esc(d.prize)}</div>`;
+  const head = `<div class="am-title">${esc(d.title)}</div>${d.prize ? `<div class="am-prize">${esc(d.prize)}</div>` : ''}`;
   const isLast = a.env >= A.length - 1;
   const nextBtn = `<div class="am-actions swap"><button class="btn btn-primary btn-lg" data-act="env-next">${isLast ? '顯示得獎總覽' : `開始頒發${esc(A[a.env + 1].title)}`}</button></div>`;
   if (!n) return `${head}<p class="am-hint">這個獎項從缺</p>${nextBtn}`;
@@ -310,7 +310,7 @@ function renderList() {
     <li class="${p.id === state.current ? 'cur' : ''}">
       <span class="no">${i + 1}</span>
       <div><div class="nm">${esc(p.name)}</div><div class="sg">${p.song ? '《' + esc(p.song) + '》' : ''}</div>
-        ${p.award || p.noRank ? `<div class="sc">${p.award ? `參加獎標頭：${esc(p.award)}` : ''}${p.noRank ? `${p.award ? '，' : ''}不參加排名` : ''}</div>` : ''}
+        ${p.award || p.noRank ? `<div class="sc">${p.award ? `學唱獎標頭：${esc(p.award)}` : ''}${p.noRank ? `${p.award ? '，' : ''}不參加排名` : ''}</div>` : ''}
         <div class="sc">${p.n ? `${p.n} 人評分，平均 ${fmt(p.avg)} 分` : '尚無評分'}</div></div>
       <button class="btn btn-sm ${onStage ? '' : 'btn-primary'}" data-act="stage" data-id="${p.id}" ${onStage ? 'disabled' : ''}>
         ${onStage ? (state.phase === 'voting' ? '評分中' : '台上') : '上台'}</button>
@@ -326,7 +326,7 @@ function renderEditor() {
       <input class="input" data-field="name" data-i="${i}" value="${esc(r.name)}" placeholder="名字">
       <input class="input" data-field="song" data-i="${i}" value="${esc(r.song || '')}" placeholder="歌名">
       <div class="editor-sub">
-        <input class="input" data-field="award" data-i="${i}" value="${esc(r.award || '')}" placeholder="參加獎標頭，例如：耀眼星光獎">
+        <input class="input" data-field="award" data-i="${i}" value="${esc(r.award || '')}" placeholder="學唱獎標頭，例如：耀眼星光獎">
         <label class="check"><input type="checkbox" data-field="noRank" data-i="${i}" ${r.noRank ? 'checked' : ''}>不參加排名</label>
       </div>
       <div class="ops">
@@ -339,7 +339,7 @@ function renderEditor() {
     ${rows || '<p class="muted" style="margin-bottom:8px">目前沒有表演者</p>'}
     <button class="btn btn-sm" data-act="row-add" style="margin:4px 0 14px">＋ 新增一位</button>
     <details style="margin-bottom:14px"><summary class="hint">一次貼上整份名單</summary>
-      <textarea class="input" id="bulk" rows="5" style="margin-top:8px" placeholder="一行一位，格式：名字 / 歌名 / 參加獎標頭&#10;王小明 / 小幸運 / 耀眼星光獎&#10;陳小華 / 告白氣球"></textarea>
+      <textarea class="input" id="bulk" rows="5" style="margin-top:8px" placeholder="一行一位，格式：名字 / 歌名 / 學唱獎標頭&#10;王小明 / 小幸運 / 耀眼星光獎&#10;陳小華 / 告白氣球"></textarea>
       <button class="btn btn-sm" data-act="bulk-add" style="margin-top:6px">加到名單最後</button>
     </details>
     <div class="ctrl">
